@@ -81,7 +81,7 @@ If `ollama list` cannot connect, run `ollama serve` in a separate terminal and l
 
 Wait for the page count and all four chunk counts. This takes longer than the offline build because it embeds documents and detects semantic boundaries. The index is persistent. Rebuild after changing PDFs, extraction code or the embedding model. Restart the web server to load the new snapshot. A failed build leaves the last working pointer in place.
 
-For the supplied files, expect 100 pages. After indexing you can run `.\.venv\Scripts\python.exe -m unittest discover -s tests -v` to check the 18 offline tests. Live OpenRouter calls are simulated in these tests.
+For the supplied files, expect 100 pages. After indexing you can run `.\.venv\Scripts\python.exe -m unittest discover -s tests -v` to check the offline test suite. Live OpenRouter calls are simulated in these tests.
 
 ## 7. Configure OpenRouter and start the multilingual assistant
 

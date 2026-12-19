@@ -90,7 +90,9 @@ def ask(task, data, image=None, model=None, *, response_schema=None):
         body["provider"] = {"require_parameters": True}
     reply = cloud("chat/completions", body)
     try:
-        text = reply["choices"][0]["message"]["content"]
+        text = reply["choices"][0]["message"]["content"].strip()
+        if text.startswith("```"):
+            text = text.split("\n", 1)[1].rsplit("```", 1)[0].strip()
         result = json.loads(text)
         if isinstance(result, dict):
             return result
@@ -99,11 +101,41 @@ def ask(task, data, image=None, model=None, *, response_schema=None):
     raise Unavailable("The model returned invalid JSON.")
 
 
+def format_image_prompt(brief):
+    if not isinstance(brief, dict) or not brief:
+        return "Draw a precise scientific textbook illustration. Use legible English labels. Never print source IDs."
+    title = str(brief.get("title") or "").strip()
+    details = [str(item).strip() for item in (brief.get("relationships") or []) if str(item).strip()]
+    labels = [str(item).strip() for item in (brief.get("labels") or []) if str(item).strip()]
+    repairs = [str(item).strip() for item in (brief.get("repair") or []) if str(item).strip()]
+    if brief.get("grounded") is False:
+        parts = [f"Create a single unified, physically realistic illustration of: {title}." if title
+                 else "Create a single unified, physically realistic illustration."]
+        if details:
+            parts.append("Visual composition: " + "; ".join(details) + ".")
+        parts.append("Use one coherent camera view and consistent natural lighting throughout the scene, "
+                     "with no split-screen, collage, or composite panels.")
+        if labels:
+            parts.append("Include only these legible English labels: " + ", ".join(labels) + ".")
+        else:
+            parts.append("Do not include any text, captions, watermarks, or labels in the image.")
+    else:
+        parts = [f"Draw a precise scientific textbook illustration titled '{title}'." if title
+                 else "Draw a precise scientific textbook illustration."]
+        if details:
+            parts.append("Required geometry and relationships: " + "; ".join(details) + ".")
+        if labels:
+            parts.append("Use legible English labels: " + ", ".join(labels) + ".")
+        parts.append("Never print source IDs.")
+    if repairs:
+        parts.append("Make sure to fix: " + "; ".join(repairs) + ".")
+    return " ".join(parts)
+
+
 def image(brief):
     reply = cloud("images", {
         "model": IMAGE, "response_format": "b64_json",
-        "prompt": "Draw a precise scientific textbook illustration. Use legible English labels. "
-                  "Never print source IDs. Follow this brief: " + json.dumps(brief),
+        "prompt": format_image_prompt(brief),
     })
     try:
         return Image.open(io.BytesIO(base64.b64decode(reply["data"][0]["b64_json"]))).convert("RGB")

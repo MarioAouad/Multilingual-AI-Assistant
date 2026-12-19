@@ -16,13 +16,38 @@ from .corpus import extract, digest, locator
 
 DATA = ROOT / ".data"
 TOKEN = re.compile(r"\d+(?:[.,]\d+)*|[^\W\d_]+|[^\s]", re.UNICODE)
-STOP = set("a an the in and of is was when what how on do does why about show me explain for to by are it that from which can you this please as at with give my draw diagram".split())
+STOP = set(
+    "a an the in and of is was were be been being when what where who how on do does did "
+    "why about show me explain for to by are it its that this these those from which can "
+    "could would should will you your we our they them their there please as at with give "
+    "my draw diagram many much go goes going through into onto over under also some such "
+    "tell have has had each".split()
+)
 STRATEGIES = ("300", "600", "heading", "semantic")
 BUDGET = 1200
 
 
+def normalize_term(word):
+    if len(word) <= 3 or word.endswith(("ss", "us", "is", "ous", "ics")):
+        return word
+    if word.endswith("ies") and len(word) > 4:
+        return word[:-3] + "y"
+    if word.endswith(("ches", "shes", "xes", "zes")):
+        return word[:-2]
+    if word.endswith("s"):
+        return word[:-1]
+    return word
+
+
 def terms(text):
-    return [s for s in TOKEN.findall(text.casefold()) if s not in STOP and s[0].isalnum()]
+    out = []
+    for s in TOKEN.findall(text.casefold()):
+        if s in STOP or not s[0].isalnum():
+            continue
+        norm = normalize_term(s)
+        if norm not in STOP:
+            out.append(norm)
+    return out
 
 
 def offsets(page):
@@ -162,6 +187,7 @@ class Index:
             self.vector_version = self.data["versions"].get(self.model)
             if variant == "B":
                 metadata = load(self.folder / "benchmark.json")
+                self.model = metadata.get("model_b", models.B)
                 self.vector_version = metadata["models"].get(self.model)
             self.vectors = np.load(self.folder / f"{strategy}-{variant}.npy", allow_pickle=False)
             if len(self.vectors) != len(self.chunks):
@@ -185,9 +211,10 @@ class Index:
                                    models.versions().get(self.model) != self.vector_version):
             raise models.Unavailable("Embedding model changed. Rebuild the index and benchmark.")
 
-    def rank(self, query, vector=None):
+    def rank(self, query, vector=None, mode=None):
+        active_mode = mode or self.mode
         lists = []
-        if self.mode != "semantic":
+        if active_mode != "semantic":
             scores = Counter()
             for word in set(terms(query)):
                 docs = self.postings.get(word, [])
@@ -195,7 +222,7 @@ class Index:
                 for i, freq in docs:
                     scores[i] += idf * freq * 2.5 / (freq + self.norm[i])
             lists.append([i for i, _ in scores.most_common()])
-        if self.mode != "bm25":
+        if active_mode != "bm25":
             if vector is None:
                 vector = models.embed([query], self.model, query=True)[0]
             lists.append(np.argsort(-(self.vectors @ vector)).tolist())
@@ -207,8 +234,8 @@ class Index:
                 fusion[i] += 1 / (60 + pos + 1)
         return [i for i, _ in fusion.most_common()]
 
-    def retrieve_chunks(self, english_query, top_k=20, vector=None):
-        return [self.chunks[i] for i in self.rank(english_query, vector)[:top_k]]
+    def retrieve_chunks(self, english_query, top_k=20, vector=None, mode=None):
+        return [self.chunks[i] for i in self.rank(english_query, vector, mode=mode)[:top_k]]
 
     def pack(self, ranked, budget=BUDGET):
         used, result = set(), []

@@ -173,21 +173,23 @@ def main():
     cases = load(CASES)
     dev = [c for c in cases if c["id"].startswith("d")]
     test = [c for c in cases if c["id"].startswith("t")]
-    versions = {} if args.sparse else models.versions()
-    if not args.sparse and (base.data["model"] != models.A or models.A not in versions
-                            or versions[models.A] != base.data["versions"].get(models.A)):
+    frozen = base.folder / "winner.json"
+    selection = load(frozen) if args.end_to_end and frozen.exists() else None
+    need_ollama = (not args.sparse) and (not args.end_to_end or (selection and selection.get("mode") != "bm25"))
+    versions = models.versions() if need_ollama else {}
+    if not args.sparse and not args.end_to_end and (
+            base.data["model"] != models.A or models.A not in versions
+            or versions[models.A] != base.data["versions"].get(models.A)):
         parser.error("Rebuild with python app.py ingest using the current model A.")
     output = ROOT / "results" / time.strftime("%Y%m%d-%H%M%S")
     output.mkdir(parents=True)
     runs, records, turns = [], [], []
-    frozen = base.folder / "winner.json"
     metadata = dict(build=base.data["build"], sources=base.data["sources"], models=versions,
                     questions=digest(CASES), prompt=PROMPT_VERSION, chat=models.CHAT, vision=models.VISION,
                     verifier=models.VERIFIER, image=models.IMAGE, budget=1200)
     if args.end_to_end:
-        if not frozen.exists():
+        if selection is None:
             parser.error("Run python benchmark.py to freeze a winner first.")
-        selection = load(frozen)
         if load(base.folder / "benchmark.json")["questions"] != metadata["questions"]:
             parser.error("Questions changed since selection.")
         idx = Index(**selection)
@@ -206,6 +208,8 @@ def main():
             start = time.perf_counter()
             np.save(base.folder / (config["strategy"] + "-B.npy"),
                     models.embed([c["text"] for c in chunks], models.B))
+            metadata["model_a"] = models.A
+            metadata["model_b"] = models.B
             metadata["b_index_s"] = time.perf_counter() - start
             config["variant"] = "B"
             save(base.folder / "benchmark.json", metadata)

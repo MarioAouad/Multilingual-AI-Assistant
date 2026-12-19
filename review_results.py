@@ -54,9 +54,13 @@ def verify():
         brief = ECLIPSE if solar else PROCESS
         page = index.pages["astro-27" if solar else "clouds-15"]
         image = Image.open(FIXTURES / row["file"]).convert("RGB")
-        verdict, issues = verify_image(Candidate(name,image), brief, [dict(text=page["text"])])
+        diagnostics = {}
+        verdict, issues = verify_image(Candidate(name, image), brief, [dict(text=page["text"])],
+                                       diagnostics=diagnostics)
         predicted, human = verdict == "pass", row["human_verdict"] == "pass"
         results.append(dict(**row, verdict=verdict, issues=str(issues),
+                            failed_checks=",".join(diagnostics.get("failed_checks", [])),
+                            invalid_fields=",".join(diagnostics.get("invalid_fields", [])),
                             false_accept=predicted and not human, false_reject=human and not predicted))
     csv_file(FIXTURES / "verdicts.csv", results)
     print({k:sum(r[k] for r in results) for k in ("false_accept","false_reject")})
@@ -64,13 +68,17 @@ def verify():
 
 def review(path):
     import openpyxl
-    sheet = openpyxl.load_workbook(path / "summary.xlsx", read_only=True, data_only=True)["Review"]
-    rows = list(sheet.values)[1:]
+    wb = openpyxl.load_workbook(path / "summary.xlsx", read_only=True, data_only=True)
+    try:
+        rows = list(wb["Review"].values)[1:]
+    finally:
+        wb.close()
     results = {}
     for i, field in enumerate(("fully_correct","citations_supported","meaning_preserved",
                                 "reply_fidelity","language_correct"), 6):
         valid = ("correct","partial","incorrect") if i == 6 else ("yes","no")
-        values = [r[i] for r in rows if r[i] in valid]
+        values = [str(r[i]).strip().lower() for r in rows
+                  if i < len(r) and r[i] is not None and str(r[i]).strip().lower() in valid]
         results[field] = dict(rated=len(values), rate=values.count(valid[0])/len(values) if values else None)
     turns = [json.loads(line) for line in (path/"turns.jsonl").read_text(encoding="utf8").splitlines()]
     for metric in ("route_ok","original_ok","coverage_ok"):

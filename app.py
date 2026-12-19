@@ -10,6 +10,15 @@ from urllib.parse import urlsplit
 from assistant import models
 from assistant.config import ENV_FILE, PDF_DIR, ROOT
 from assistant.index import DATA, Index, ingest_documents, load
+from assistant.pipeline import Assistant
+
+MIME = {
+    ".html": "text/html; charset=utf-8",
+    ".js": "application/javascript; charset=utf-8",
+    ".css": "text/css; charset=utf-8",
+    ".svg": "image/svg+xml",
+    ".pdf": "application/pdf",
+}
 
 
 def check_setup():
@@ -35,7 +44,6 @@ def check_setup():
         print("Active index:", info["model"] or "BM25 only - run app.py ingest for hybrid search")
     except (OSError, ValueError, KeyError):
         print("Active index: unavailable - run app.py ingest")
-from assistant.pipeline import Assistant
 
 
 def handler(assistant):
@@ -44,7 +52,8 @@ def handler(assistant):
              for s in index.data["sources"]}
     files.update({"/": ROOT / "web/index.html", "/app.js": ROOT / "web/app.js",
                   "/style.css": ROOT / "web/style.css", "/sky.svg": ROOT / "web/sky.svg"})
-    lock = threading.Lock()  # Serialize PDFium and JSONL writes.
+    lock = threading.Lock()  # Serialize PDFium, session history, and JSONL writes.
+    sessions = {}  # session_id -> list of recent turn summaries (capped at 6)
 
     class Handler(BaseHTTPRequestHandler):
         def send(self, status, obj, mime="application/json; charset=utf-8"):
@@ -76,23 +85,50 @@ def handler(assistant):
             if path not in files:
                 return self.send(404, {})
             file = files[path]
-            return self.send(200, file.read_bytes(), mimetypes.guess_type(file)[0])
+            mime = MIME.get(file.suffix.lower()) or mimetypes.guess_type(file)[0] or "application/octet-stream"
+            return self.send(200, file.read_bytes(), mime)
 
         def do_POST(self):
-            if not self.allowed() or self.path != "/ask" or self.headers.get_content_type() != "application/json":
+            if not self.allowed() or self.path not in ("/ask", "/reset") or self.headers.get_content_type() != "application/json":
                 return self.send(403, {})
             try:
                 length = int(self.headers.get("Content-Length", "0"))
-                if not 1 <= length <= 16000:
+                if length <= 0:
+                    return self.send(400, {"error": "Empty request."})
+                if length > 16000:
                     return self.send(413, {"error": "Question too long."})
                 body = json.loads(self.rfile.read(length))
-                if not isinstance(body, dict) or not isinstance(body.get("question"), str):
+                if not isinstance(body, dict):
+                    raise ValueError
+                sid = body.get("session_id")
+                if sid is not None and (not isinstance(sid, str) or not 1 <= len(sid) <= 64):
+                    raise ValueError
+                if self.path == "/reset":
+                    with lock:
+                        if sid:
+                            sessions.pop(sid, None)
+                    return self.send(200, {"ok": True})
+                if not isinstance(body.get("question"), str):
                     raise ValueError
                 if any(body.get(k, "auto") not in ("auto", "fr", "en", "ar") for k in ("language", "reply")):
                     raise ValueError
                 with lock:
+                    history = sessions.get(sid, []) if sid else []
                     answer = assistant.answer(body["question"], body.get("language", "auto"),
-                                              body.get("reply", "auto"), body.get("style", "local"))
+                                              body.get("reply", "auto"), body.get("style", "auto"),
+                                              history=history)
+                    if sid:
+                        gen_title = next((im["label"] for im in answer.get("images", [])
+                                          if im.get("kind") == "generated"), "")
+                        entry = {
+                            "question": answer["question"],
+                            "answer": answer["answer"],
+                            "language": answer["language"],
+                            "generated_title": gen_title,
+                        }
+                        sessions[sid] = (history + [entry])[-6:]
+                        if len(sessions) > 64:
+                            sessions.pop(next(iter(sessions)))
                 self.send(200, answer)
             except (ValueError, TypeError):
                 self.send(400, {"error": "Check the question and selected options."})
@@ -133,17 +169,17 @@ def main():
     if args.cloud and not os.getenv("OPENROUTER_API_KEY"):
         parser.error("Set OPENROUTER_API_KEY in .env beside app.py before enabling --cloud.")
     selection = {}
-    if args.winner:
-        path = DATA / (DATA / "current").read_text().strip() / "winner.json"
-        if not path.exists():
-            parser.error("Run python benchmark.py first.")
-        selection = load(path)
+    winner_path = DATA / (DATA / "current").read_text(encoding="ascii").strip() / "winner.json"
+    if args.winner and not winner_path.exists():
+        parser.error("Run python benchmark.py first.")
+    if winner_path.exists():
+        selection = load(winner_path)
     idx = Index(**selection)
     idx.check_sources()
     idx.check_model()
     assistant = Assistant(idx, args.cloud, not args.no_log)
     server = ThreadingHTTPServer(("127.0.0.1", args.port), handler(assistant))
-    print(f"http://127.0.0.1:{server.server_port} · {idx.mode} · "
+    print(f"http://127.0.0.1:{server.server_port} · {idx.strategy}/{idx.mode} · "
           f"{'OpenRouter' if args.cloud else 'Source search only'}", flush=True)
     try:
         server.serve_forever()

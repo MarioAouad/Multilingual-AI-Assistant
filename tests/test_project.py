@@ -13,8 +13,10 @@ from assistant import models
 from assistant.config import PDF_DIR, load_settings
 from assistant.corpus import PILOTS, digest, render
 from assistant.illustrate import CHECKS, ECLIPSE, VERIFICATION_SCHEMA, Candidate, eclipse, verify_image
-from assistant.index import Index, ROOT, ingest_documents, load
-from assistant.pipeline import Assistant, GAP, language_of, requests_drawing, translate_input
+from assistant.index import Index, ROOT, ingest_documents, load, terms
+from assistant.pipeline import (Assistant, GAP, draft_from_model, language_of,
+                                protected_tokens, referenced_figure, requests_drawing, resolve,
+                                split_tasks, translate_input)
 from benchmark import CASES, gold_tokens
 
 PASS = {**dict.fromkeys(CHECKS, True), "uncertain": False, "issues": []}
@@ -27,7 +29,8 @@ class ProjectTests(unittest.TestCase):
     def setUpClass(cls):
         cls.index = Index(mode="bm25")
         cls.offline = Assistant(cls.index, record=False)
-        cls.cloud = Assistant(cls.index, cloud=True, record=False)
+        cls.cloud = Assistant(cls.index, cloud=True, record=False, llm_supervisor=False)
+        cls.llm_cloud = Assistant(cls.index, cloud=True, record=False)  # Default: llm_supervisor=True
 
     def test_integrity(self):
         self.index.check_sources()
@@ -223,3 +226,429 @@ class ProjectTests(unittest.TestCase):
             with self.assertRaises(Exception):
                 ingest_documents(root, root=root/"index")
             self.assertEqual(Index(root/"index").data["build"], after["build"])
+
+    def test_translation_formatting_tolerance(self):
+        self.assertEqual(protected_tokens("25.0%"), protected_tokens("25,0 %"))
+        self.assertEqual(protected_tokens("5800 K"), protected_tokens("5 800 K"))
+        self.assertEqual(protected_tokens("5800 K"), protected_tokens("٥٨٠٠ K"))
+        self.assertEqual(protected_tokens("3.8 × 10²⁶ W"), protected_tokens("3,8 × 10^26 W"))
+        self.assertEqual(protected_tokens("1500 km/h"), protected_tokens("1 500 km/h"))
+        self.assertNotEqual(protected_tokens("Figure 4.22"), protected_tokens("Figure 4.23"))
+        with patch.object(models, "ask", return_value={"text": "La masse est de 25,0 % [S1]."}):
+            self.assertIn("25,0 %", translate_input("Mass is 25.0% [S1].", "fr"))
+
+    def test_language_and_reply_detection(self):
+        self.assertEqual(language_of("What is the comment on Figure 4.22?"), "en")
+        self.assertEqual(language_of("What time in EST is noon?"), "en")
+        self.assertEqual(language_of("Comment est le ciel ?"), "fr")
+        r = self.offline.answer("Explain English solar time")
+        self.assertEqual(r["reply_language"], "en")
+        self.assertIsNone(r["cost_usd"])
+
+    def test_drawing_intent_edge_cases(self):
+        self.assertTrue(requests_drawing("Draw a diagram showing why we do not see the corona."))
+        self.assertFalse(requests_drawing("How do updrafts make clouds in Figure 6.3?"))
+        self.assertFalse(requests_drawing("Explain eclipses without a diagram."))
+        self.assertTrue(requests_drawing("اصنع مخططاً لكسوف الشمس"))
+
+    def test_resolve_and_symbol_table_vision(self):
+        self.assertEqual(resolve(self.index, "How do I figure out when neap tides occur?"), ([], ""))
+        self.assertEqual(resolve(self.index, "Give me a table summarizing the three ways to saturate air."), ([], ""))
+        entries, msg = resolve(self.index, "What is in Table 6.2?")
+        self.assertEqual(msg, "")
+        self.assertEqual(entries[0][1]["ref"], "6-2")
+        r_sym = self.offline.answer("What is the WMO symbol for stratus in Table 6-2?")
+        self.assertEqual(len(r_sym["images"]), 1)
+        r_num = self.offline.answer("What is the effective temperature in Table 15.1?")
+        self.assertEqual(len(r_num["images"]), 0)
+
+    def test_scientific_brackets_and_in_memory_fallback(self):
+        reply = {"coverage": "supported", "claims": [{"text": "Height [km] is 11 km.", "sources": ["S1"]}]}
+        with patch.object(models, "ask", return_value=reply):
+            text, cov, used = draft_from_model("Height?", [{"id": "S1", "text": "11 km"}])
+        self.assertEqual(cov, "supported")
+        self.assertIn("[km]", text)
+        self.assertEqual(used, ["S1"])
+        # In-memory BM25 fallback must not reopen Index from disk.
+        with patch.object(self.index, "retrieve_chunks",
+                          side_effect=[models.Unavailable("Ollama offline"), self.index.retrieve_chunks("fog", mode="bm25")]):
+            r = self.offline.answer("What is fog?")
+        self.assertTrue(any("Using keyword search" in w for w in r["warnings"]))
+        self.assertTrue(r["sources"])
+
+    def test_corpus_table_titles_and_reading_order(self):
+        import pdfplumber
+        from assistant.corpus import regions
+        with pdfplumber.open(PDF_DIR / "OpenStax_Astronomy_2e_Chapters_4_and_15.pdf") as pdf:
+            t15_1 = [a for a in regions(pdf.pages[41], "astro", 42) if a["kind"] == "Table"][0]
+            t15_2 = [a for a in regions(pdf.pages[43], "astro", 44) if a["kind"] == "Table"][0]
+        self.assertIn("Characteristics of the Sun", t15_1["caption"])
+        self.assertIn("Abundance of Elements", t15_2["caption"])
+        with pdfplumber.open(PDF_DIR / "Ch06-clouds-v102b.pdf") as pdf:
+            p11_tables = [a for a in regions(pdf.pages[10], "clouds", 11) if a["kind"] == "Table"]
+        refs_caps = [(a["ref"], a["caption"]) for a in p11_tables]
+        t65 = [cap for ref, cap in refs_caps if ref == "6-5"]
+        self.assertEqual(len(t65), 2)
+        self.assertNotIn("continuation", t65[0].lower())
+        self.assertIn("continuation", t65[1].lower())
+
+    def test_review_case_insensitive(self):
+        import openpyxl
+        import review_results
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp)
+            wb = openpyxl.Workbook()
+            ws = wb.active
+            ws.title = "Review"
+            ws.append(["Case", "Language", "English query", "Reference answer", "Draft", "Reply",
+                       "Accuracy", "Citations supported", "Meaning preserved", "Reply fidelity", "Language correct"])
+            ws.append(["t01", "fr", "q", "ref", "draft", "reply", " Correct ", "YES", "Yes ", "no", "YES"])
+            wb.save(out / "summary.xlsx")
+            (out / "turns.jsonl").write_text(json.dumps({
+                "route_ok": True, "original_ok": True, "coverage_ok": True,
+                "requested": False, "language": "fr", "hit5": 1
+            }) + "\n", encoding="utf8")
+            review_results.review(out)
+            summary = load(out / "review.json")
+            self.assertEqual(summary["fully_correct"], {"rated": 1, "rate": 1.0})
+            self.assertEqual(summary["citations_supported"], {"rated": 1, "rate": 1.0})
+            self.assertEqual(summary["reply_fidelity"], {"rated": 1, "rate": 0.0})
+
+    def test_bm25_terms_and_auto_figure_fallback(self):
+        self.assertEqual(terms("How many phases does the Moon go through?"), ["phase", "moon"])
+        self.assertEqual(terms("Cumulus, stratus, mass, axis, clouds"), ["cumulus", "stratus", "mass", "axis", "cloud"])
+        # Auto-figure fallback triggers when text cites Figure 4.14 and initial draft is partial/missing.
+        partial = {"coverage": "partial", "claims": [{"text": "The Moon has a cycle of phases.", "sources": ["S1"]}],
+                   "gap": "Count not stated in prose."}
+        vision = {"observations": "Figure 4.14 shows 8 labeled Moon phases (A through H)."}
+        supported = {"coverage": "supported", "claims": [{"text": "The Moon goes through 8 phases.", "sources": ["S1"]}]}
+        with patch.object(models, "ask", side_effect=[partial, vision, supported]) as api:
+            r = self.cloud.answer("How many phases does the Moon go through?")
+        self.assertEqual(api.call_count, 3)
+        self.assertEqual(r["coverage"], "supported")
+        self.assertEqual(r["route"], "figure")
+        self.assertTrue(any("Figure 4.14" in img["label"] for img in r["images"]))
+        # Unanswerable query must not trigger auto-figure inspection.
+        with patch.object(models, "ask", return_value={"coverage": "missing"}) as api:
+            u = self.cloud.answer("What is the current exchange rate for the euro?")
+        self.assertEqual(api.call_count, 1)
+        self.assertEqual(u["coverage"], "missing")
+        self.assertEqual(u["stop_reason"], "info_missing_accepted")
+        self.assertEqual(u["retries"], 0)
+        self.assertFalse(u["images"])
+
+    def test_langgraph_supervisor_routing_and_language(self):
+        g = self.cloud.graph.get_graph()
+        nodes = set(g.nodes)
+        self.assertTrue({"supervisor_intake", "supervisor", "rag_agent", "image_gen_agent", "supervisor_respond"} <= nodes)
+        # Neither worker agent may be a terminal node; only supervisor_respond connects to __end__.
+        end_sources = {e.source for e in g.edges if e.target == "__end__"}
+        self.assertEqual(end_sources, {"supervisor_respond"})
+
+        # 1) French query requiring both RAG + Image Gen sequentially; language saved & reply + caption translated.
+        with patch.object(models, "ask", side_effect=[
+            {"text": "Show Figure 4.22 and draw a total solar eclipse."},
+            {"observations": "Sun, Moon, Earth alignment"},
+            DRAFT,
+            PASS,
+            {"text": "La Lune projette son ombre sur la Terre. [S1]"},
+            {"text": "Éclipse solaire totale"},
+        ]):
+            r = self.cloud.answer("Montre la figure 4.22 et dessine une éclipse solaire totale.")
+        self.assertEqual(r["language"], "fr")
+        self.assertEqual(r["reply_language"], "fr")
+        self.assertEqual(r["plan"], ["rag", "image_gen"])
+        self.assertEqual(r["plan_steps"], 2)
+        self.assertEqual(r["retries"], 0)
+        self.assertEqual(r["stop_reason"], "plan_complete")
+        self.assertEqual([im["kind"] for im in r["images"]], ["original", "generated"])
+        self.assertEqual(r["images"][1]["label"], "Éclipse solaire totale")
+        self.assertIn("La Lune", r["answer"])
+
+        # 2) Direct image_gen-only routing without RAG when pre-grounded sources are provided.
+        pre_sources = [{"id": "S1", "page": "astro-27", "label": "OpenStax Astronomy 2e, p. 125",
+                        "href": "/pdf/astro#page=27", "text": "Figure 4.22 total solar eclipse geometry."}]
+        with patch.object(models, "ask", return_value=PASS):
+            direct = self.cloud.answer("Draw a total solar eclipse", plan=["image_gen"], sources=pre_sources)
+        self.assertEqual(direct["plan"], ["image_gen"])
+        self.assertEqual(direct["plan_steps"], 1)
+        self.assertEqual(direct["verification"], "pass")
+        self.assertFalse(any(t.get("node") == "rag_agent" for t in direct["trace"]))
+        self.assertEqual([im["kind"] for im in direct["images"]], ["generated"])
+
+    def test_langgraph_separate_plan_and_retry_caps(self):
+        # 1) Multi-step plan + BOTH a RAG figure retry AND an image flowchart repair retry succeed.
+        partial = {"coverage": "partial", "claims": [{"text": "The Moon has phases.", "sources": ["S1"]}],
+                   "gap": "Exact count missing in prose."}
+        vision = {"observations": "Figure 4.14 shows 8 Moon phases."}
+        supported = {"coverage": "supported", "claims": [{"text": "The Moon has 8 phases.", "sources": ["S1"]}]}
+        brief = {"title": "Lunar Phase Cycle", "labels": ["New Moon", "First Quarter", "Full Moon", "Third Quarter"],
+                 "relationships": ["Sequential cycle"]}
+        failed_check = {**PASS, "labels": False, "issues": ["Clarify cycle order"]}
+        repaired_brief = {"labels": ["New Moon", "First Quarter", "Full Moon", "Third Quarter"]}
+        with patch.object(models, "ask", side_effect=[
+            partial, vision, supported, brief, failed_check, repaired_brief, PASS
+        ]):
+            r = self.cloud.answer("How many phases does the Moon go through? Draw a diagram of the cycle.")
+        self.assertEqual(r["plan"], ["rag", "image_gen"])
+        self.assertEqual(r["plan_steps"], 2)
+        self.assertEqual(r["rag_retries"], 1)
+        self.assertEqual(r["image_retries"], 1)
+        self.assertEqual(r["retries"], 2)
+        self.assertEqual(r["verification"], "pass")
+        self.assertEqual(r["stop_reason"], "plan_complete")
+        self.assertEqual([im["kind"] for im in r["images"]], ["original", "generated"])
+
+        # 2) Retry cap stops repeated failures without consuming plan_steps.
+        failed = {**PASS, "labels": False, "issues": ["Fix labels"]}
+        capped = Assistant(self.index, cloud=True, record=False, llm_supervisor=False,
+                           max_plan_steps=8, max_retries=2, max_image_retries=2)
+        with patch.object(models, "ask", side_effect=[{}, DRAFT, failed, failed, failed]), \
+             patch.object(models, "image", return_value=eclipse()) as gen:
+            res = capped.answer("Show Figure 4.22 and draw a total solar eclipse.", style="ai")
+        self.assertEqual(gen.call_count, 3)  # 1 initial + 2 retries
+        self.assertEqual(res["plan_steps"], 2)
+        self.assertEqual(res["image_retries"], 2)
+        self.assertEqual(res["retries"], 2)
+        self.assertEqual(res["stop_reason"], "retry_cap_reached")
+        self.assertEqual(res["verification"], "unverified")
+
+        # 3) Plan step cap bounds long plans independently of retries.
+        short_plan = Assistant(self.index, cloud=True, record=False, llm_supervisor=False,
+                               max_plan_steps=1, max_retries=3)
+        with patch.object(models, "ask", side_effect=[{}, DRAFT]):
+            cut = short_plan.answer("Show Figure 4.22 and draw a total solar eclipse.")
+        self.assertEqual(cut["plan_steps"], 1)
+        self.assertEqual(cut["retries"], 0)
+        self.assertEqual(cut["stop_reason"], "plan_cap_reached")
+        self.assertEqual(cut["generation"], "skipped")
+
+    def test_compound_rag_and_freeform_image_split(self):
+        rag_task, img_task = split_tasks(
+            "define a solar eclipse and generate a picture of the sun over a grass field", True
+        )
+        self.assertEqual(rag_task, "define a solar eclipse")
+        self.assertEqual(img_task, "generate a picture of the sun over a grass field")
+        rag2, img2 = split_tasks(
+            "define a solar eclipse then draw a picture of the sun over a grass field", True
+        )
+        self.assertEqual(rag2, "define a solar eclipse")
+        self.assertEqual(img2, "draw a picture of the sun over a grass field")
+
+        # 1) Local mode: RAG answers eclipse cleanly (supported, 0 retries); local mode declines free-form scene.
+        incompat = {"compatible": False, "title": "", "labels": [], "relationships": []}
+        with patch.object(models, "ask", side_effect=[DRAFT, incompat]):
+            r_local = self.cloud.answer(
+                "define a solar eclipse and generate a picture of the sun over a grass field", style="local"
+            )
+        self.assertEqual(r_local["coverage"], "supported")
+        self.assertEqual(r_local["retries"], 0)
+        self.assertFalse(r_local["images"])
+        self.assertTrue(any("Local diagram mode" in w for w in r_local["warnings"]))
+
+        # 2) AI mode: RAG answers eclipse cleanly; AI agent builds free-form brief & generates requested grass field.
+        freeform_brief = {"title": "Sun over a grass field", "labels": [],
+                          "relationships": ["Bright sun shining over an open green grass field"], "grounded": False}
+        with patch.object(models, "ask", side_effect=[DRAFT, freeform_brief, PASS]) as ask, \
+             patch.object(models, "image", return_value=eclipse()) as gen:
+            r_ai = self.cloud.answer(
+                "define a solar eclipse and generate a picture of the sun over a grass field", style="ai"
+            )
+        self.assertEqual(r_ai["coverage"], "supported")
+        self.assertEqual(r_ai["verification"], "pass")
+        self.assertEqual(gen.call_count, 1)
+        self.assertEqual(r_ai["brief"]["title"], "Sun over a grass field")
+        self.assertFalse(r_ai["brief"]["grounded"])
+        self.assertEqual(r_ai["brief"]["request"], "generate a picture of the sun over a grass field")
+        # Verifier receives the requested subject and empty sources for free-form scenes.
+        verify_payload = ask.call_args_list[-1].args[1]
+        self.assertEqual(verify_payload["request"], "generate a picture of the sun over a grass field")
+        self.assertEqual(verify_payload["sources"], [])
+        self.assertEqual([im["kind"] for im in r_ai["images"]], ["generated"])
+
+    def test_conversational_response_with_exact_quotes(self):
+        evidence = [{"id": "S1", "text": "Fog is a cloud that touches the ground."},
+                    {"id": "S2", "text": "Advection fog forms over a colder surface."}]
+        reply = {
+            "coverage": "supported",
+            "response": "Simply put, fog is a cloud at ground level, and advection fog forms over cold surfaces.",
+            "quotes": [
+                {"text": "Fog is a cloud that touches the ground.", "source": "S1"},
+                {"text": "Advection fog forms over a colder surface.", "source": "S2"},
+            ],
+            "sources": ["S1", "S2"],
+            "gap": "",
+        }
+        quotes = []
+        with patch.object(models, "ask", return_value=reply):
+            text, cov, used = draft_from_model("What is fog?", evidence, quotes_out=quotes)
+        self.assertEqual(cov, "supported")
+        self.assertEqual(used, ["S1", "S2"])
+        self.assertIn("Simply put, fog is a cloud", text)
+        self.assertNotIn("Exact quote from the PDF:", text)
+        self.assertEqual(len(quotes), 2)
+        self.assertEqual(quotes[0], {"text": "Fog is a cloud that touches the ground.", "source": "S1"})
+        # Invalid source ID in quotes must still be rejected.
+        bad = dict(reply, quotes=[{"text": "Fake", "source": "S99"}])
+        with patch.object(models, "ask", return_value=bad):
+            with self.assertRaises(models.Unavailable):
+                draft_from_model("What is fog?", evidence)
+
+    def test_llm_supervisor_plans_splits_and_translates(self):
+        self.assertTrue(self.llm_cloud.llm_supervisor)
+        # 1) With style="auto" (default), LLM supervisor splits arbitrary phrasing and picks image_style="ai".
+        sup_plan = {
+            "language": "en",
+            "reply_language": "en",
+            "english_query": "tell me about solar eclipses oh and paint a sun over a grass field",
+            "plan": ["rag", "image_gen"],
+            "rag_task": "Define a solar eclipse.",
+            "image_task": "Paint a sun over a grass field.",
+            "image_style": "ai",
+            "reason": "Needs textbook RAG for solar eclipse definition and AI image_gen for free-form scene.",
+        }
+        freeform_brief = {
+            "title": "Sun over a grass field",
+            "labels": [],
+            "relationships": ["Bright sun shining over a green grass field"],
+            "grounded": False,
+        }
+        rag_reply = {
+            "coverage": "supported",
+            "response": "A solar eclipse occurs when the Moon moves between the Sun and Earth.",
+            "quotes": [{"text": "A solar eclipse occurs when the Moon moves between the Sun and Earth.", "source": "S1"}],
+            "sources": ["S1"],
+            "gap": "",
+        }
+        synth_reply = {
+            "message": "Simply put, you experience a solar eclipse whenever the Moon lines up in front of the Sun and blocks its light from reaching your spot on Earth—and here's the sun over a grass field you asked for!",
+            "sources": ["S1"],
+            "image_caption": "Sun over a grass field",
+        }
+        with patch.object(models, "ask", side_effect=[sup_plan, rag_reply, freeform_brief, PASS, synth_reply]) as ask, \
+             patch.object(models, "image", return_value=eclipse()) as gen:
+            r = self.llm_cloud.answer("tell me about solar eclipses oh and paint a sun over a grass field")
+        self.assertEqual(r["plan"], ["rag", "image_gen"])
+        self.assertEqual(r["trace"][0]["planner"], "llm")
+        self.assertEqual(r["trace"][0]["image_style"], "ai")
+        self.assertEqual(r["trace"][0]["rag_task"], "Define a solar eclipse.")
+        self.assertEqual(r["trace"][0]["image_task"], "Paint a sun over a grass field.")
+        self.assertEqual(r["coverage"], "supported")
+        self.assertEqual(r["verification"], "pass")
+        self.assertTrue(r["trace"][-1]["synthesized"])
+        self.assertIn("Simply put, you experience a solar eclipse", r["answer"])
+        self.assertNotIn("Exact quote from the PDF:", r["answer"])
+        self.assertEqual(len(r["quotes"]), 1)
+        self.assertEqual(r["sources"][0]["quotes"], ["A solar eclipse occurs when the Moon moves between the Sun and Earth."])
+        self.assertEqual(gen.call_count, 1)
+        # Confirm RAG draft received only the split rag_task, not the grass field request.
+        self.assertEqual(ask.call_args_list[1].args[1]["question"], "Define a solar eclipse.")
+
+        # 2) Pure free-form image request with default style="auto" routes directly to image_gen (ai) without RAG.
+        pure_img_plan = {
+            "language": "en",
+            "reply_language": "en",
+            "english_query": "paint a sun over a grass field",
+            "plan": ["image_gen"],
+            "rag_task": "",
+            "image_task": "Paint a sun over a grass field.",
+            "image_style": "ai",
+            "reason": "Pure free-form AI image request with no textbook question.",
+        }
+        with patch.object(models, "ask", side_effect=[pure_img_plan, freeform_brief, PASS]), \
+             patch.object(models, "image", return_value=eclipse()):
+            r2 = self.llm_cloud.answer("paint a sun over a grass field")
+        self.assertEqual(r2["plan"], ["image_gen"])
+        self.assertFalse(any(t.get("node") == "rag_agent" for t in r2["trace"]))
+        self.assertEqual(r2["verification"], "pass")
+        self.assertIn("Sun over a grass field", r2["answer"])
+
+        # 3) LLM supervisor detects French, translates, and protected_tokens rejects altered numbers.
+        bad_fr_plan = {
+            "language": "fr",
+            "reply_language": "fr",
+            "english_query": "Show Figure 4.23",
+            "plan": ["rag"],
+            "rag_task": "Show Figure 4.23",
+            "image_task": "",
+            "image_style": "local",
+            "reason": "Figure lookup",
+        }
+        with patch.object(models, "ask", return_value=bad_fr_plan):
+            r3 = self.llm_cloud.answer("Montre la figure 4.22")
+        self.assertEqual(r3["route"], "translation_failed")
+        self.assertEqual(r3["language"], "fr")
+
+    def test_memory_handoff_and_clean_image_prompts(self):
+        # 1) Clean natural-language image prompt (no raw JSON metadata).
+        prompt = models.format_image_prompt({
+            "title": "Solar eclipse over a flower field",
+            "labels": [],
+            "relationships": ["Eclipsed sun in sky", "Colorful wildflowers below"],
+            "grounded": False,
+        })
+        self.assertNotIn("{", prompt)
+        self.assertNotIn("grounded", prompt)
+        self.assertIn("Do not include any text", prompt)
+        self.assertIn("Solar eclipse over a flower field", prompt)
+
+        # 2) Conversation history reaches supervisor_intake and RAG->image handoff resolves pronouns.
+        history = [{"question": "What cloud type causes thunderstorms?",
+                    "answer": "Cumulonimbus clouds produce thunderstorms. [S1]", "language": "en"}]
+        sup_plan = {
+            "language": "en",
+            "reply_language": "en",
+            "english_query": "What cloud genus has an anvil top and draw it over a harbor?",
+            "plan": ["rag", "image_gen"],
+            "rag_task": "Which cloud genus has an anvil top?",
+            "image_task": "Draw it over a harbor.",
+            "image_style": "ai",
+            "reason": "Need RAG to identify the cloud, then image_gen to draw it.",
+        }
+        rag_reply = {
+            "coverage": "supported",
+            "response": "Cumulonimbus clouds are known for their anvil-shaped tops.",
+            "quotes": [{"text": "cumulonimbus", "source": "S1"}],
+            "sources": ["S1"],
+            "gap": "",
+        }
+        handoff_reply = {
+            "image_task": "A towering cumulonimbus cloud with an anvil top over a harbor.",
+            "image_style": "ai",
+        }
+        brief1 = {
+            "title": "Cumulonimbus over a harbor",
+            "labels": [],
+            "relationships": ["Tall cumulonimbus cloud with flat anvil top above a calm harbor"],
+            "grounded": False,
+        }
+        failed_v = {**PASS, "objects": False, "issues": ["Cloud top is rounded, not flat anvil-shaped"]}
+        brief2 = {
+            "title": "Anvil cumulonimbus over a harbor",
+            "labels": [],
+            "relationships": ["Tall storm cloud spreading into a wide flat horizontal anvil top over a harbor"],
+            "grounded": False,
+        }
+        synth = {
+            "message": "Cumulonimbus clouds form that classic anvil top, and here is an illustration of one over a harbor.",
+            "sources": ["S1"],
+            "image_caption": "Anvil cumulonimbus over a harbor",
+        }
+        with patch.object(models, "ask", side_effect=[
+            sup_plan, rag_reply, handoff_reply, brief1, failed_v, brief2, PASS, synth
+        ]) as ask, patch.object(models, "image", return_value=eclipse()) as gen:
+            r = self.llm_cloud.answer(
+                "What cloud genus has an anvil top and draw it over a harbor?", history=history
+            )
+        # History was passed to supervisor_intake.
+        self.assertEqual(ask.call_args_list[0].args[1]["conversation_history"][0]["question"],
+                         "What cloud type causes thunderstorms?")
+        # Handoff resolved "it" using RAG findings before calling image_gen_agent.
+        self.assertEqual(r["brief"]["request"],
+                         "A towering cumulonimbus cloud with an anvil top over a harbor.")
+        # Retry positively rewrote the brief (no negative "repair" field left behind).
+        self.assertNotIn("repair", r["brief"])
+        self.assertEqual(r["brief"]["title"], "Anvil cumulonimbus over a harbor")
+        self.assertEqual(gen.call_count, 2)
+        self.assertEqual(r["verification"], "pass")
+        self.assertEqual(r["retries"], 1)

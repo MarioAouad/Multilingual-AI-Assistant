@@ -190,12 +190,12 @@ async def compare(run, output, judge_model):
     cases = {case["id"]: case for case in load(CASES) if case["id"].startswith("t")}
     manifest = load(output / "manifest.json")
     if (manifest["build"] != base.data["build"] or manifest["questions"] != digest(CASES)
-            or manifest["configurations"] != [config for config, _ in winners]
-            or manifest["judge"] != judge_model):
+            or manifest["configurations"] != [config for config, _ in winners]):
         raise ValueError("Prepared turns and current evaluation settings differ")
     prepared = [json.loads(line) for line in (output / "prepared.jsonl").read_text(encoding="utf8").splitlines()]
     if len(prepared) != len(winners) * len(cases):
         raise ValueError("The prepared evaluation has incomplete drafts")
+    manifest["judge"] = judge_model
     manifest["ragas_version"] = version("ragas")
     manifest["reference_adjustments"] = {case["id"]: evaluation_reference(case) for case in cases.values()
                                           if evaluation_reference(case) != case["answer"]}
@@ -231,13 +231,17 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--benchmark", type=Path, required=True, help="Directory of a completed retrieval benchmark")
     parser.add_argument("--judge-model", default=models.VERIFIER)
-    parser.add_argument("--output", type=Path, default=ROOT / "results" / time.strftime("ragas-%Y%m%d-%H%M%S"))
+    parser.add_argument("--output", type=Path, default=None)
     stage = parser.add_mutually_exclusive_group()
     stage.add_argument("--prepare-only", action="store_true", help="Generate and save the answers before scoring")
     stage.add_argument("--score-only", action="store_true", help="Score previously prepared answers in --output")
     args = parser.parse_args()
     if not os.getenv("OPENROUTER_API_KEY"):
         parser.error("Set OPENROUTER_API_KEY in .env before running RAGAS.")
+    if args.score_only and args.output is None:
+        parser.error("--score-only requires --output pointing to a prepared run.")
+    if args.output is None:
+        args.output = ROOT / "results" / time.strftime("ragas-%Y%m%d-%H%M%S")
     if not args.score_only:
         prepare(args.benchmark, args.output, args.judge_model)
     if not args.prepare_only:
