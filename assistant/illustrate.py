@@ -11,6 +11,29 @@ from . import models
 
 INK = "#142d42"
 CHECKS = ("objects", "layout", "labels", "directions", "evidence")
+CHECK_DESCRIPTIONS = {
+    "objects": "True only if the required objects or process steps are present without misleading additions.",
+    "layout": "True only if the arrangement and relationships match the illustration brief.",
+    "labels": "True only if required labels are legible, accurate and associated with the correct elements.",
+    "directions": "True only if the arrows and leader lines agree with the brief; an arrow is not required if the brief does not call for one.",
+    "evidence": "True only if the visible scientific claims and relationships are supported by the cited evidence.",
+}
+VERIFICATION_SCHEMA = {
+    "name": "image_verification",
+    "strict": True,
+    "schema": {
+        "type": "object",
+        "properties": {
+            **{name: {"type": "boolean", "description": description}
+               for name, description in CHECK_DESCRIPTIONS.items()},
+            "issues": {"type": "array", "items": {"type": "string"},
+                       "description": "Specific defects and required repairs for failed checks; empty when all checks pass."},
+            "uncertain": {"type": "boolean", "description": "True if a required check cannot be decided from the image and evidence."},
+        },
+        "required": [*CHECKS, "issues", "uncertain"],
+        "additionalProperties": False,
+    },
+}
 ECLIPSE = {
     "title": "Total solar eclipse",
     "labels": ["Sun", "Moon", "Earth", "Umbra", "Penumbra"],
@@ -87,21 +110,33 @@ def generate_image(brief):
     return Candidate(hashlib.sha256(buf.getvalue()).hexdigest()[:20], image)
 
 
-def verify_image(candidate, brief, evidence):
+def verify_image(candidate, brief, evidence, *, diagnostics=None):
     result = models.ask(
         "Inspect the actual candidate image independently against the brief and sources. Read all English "
         "labels directly. Reject wrong arrow direction, shadow placement, unsupported additions and typos. "
-        "Return JSON with objects, layout, labels, directions, evidence (each boolean), issues (array of "
-        "strings), and uncertain (boolean). For any unreadable or unclear detail set uncertain true.",
-        {"brief": brief, "sources": evidence}, image=candidate.image, model=models.VERIFIER)
+        "Assess each check independently. The objects, layout, labels, directions, evidence and uncertain "
+        "fields must each be a literal JSON boolean, never a list, description or string. For each failed "
+        "check provide a specific actionable repair in issues. Use an empty issues array only when all "
+        "checks pass. For any unreadable or unclear required detail set uncertain true.",
+        {"brief": brief, "sources": evidence}, image=candidate.image, model=models.VERIFIER,
+        response_schema=VERIFICATION_SCHEMA)
     issues = result.get("issues")
-    if result.get("uncertain") is not False or not isinstance(issues, list):
-        return "unverified", ["Uncertain or incomplete image check"]
-    if all(result.get(k) is True for k in CHECKS) and not issues:
+    invalid = [name for name in (*CHECKS, "uncertain") if type(result.get(name)) is not bool]
+    if not isinstance(issues, list) or any(not isinstance(item, str) or not item.strip() for item in issues):
+        invalid.append("issues")
+    invalid.extend(sorted(set(result) - set(VERIFICATION_SCHEMA["schema"]["required"])))
+    failed = [name for name in CHECKS if result.get(name) is False]
+    if diagnostics is not None:
+        diagnostics.update(response=result, invalid_fields=invalid, failed_checks=failed)
+    if invalid:
+        return "unverified", ["Invalid verifier response fields: " + ", ".join(invalid)]
+    if result["uncertain"]:
+        return "unverified", issues or ["Uncertain required image checks"]
+    if not failed and not issues:
         return "pass", []
-    if issues and all(isinstance(s, str) and s.strip() for s in issues):
+    if issues:
         return "retry", issues
-    return "unverified", ["No specific repair identified"]
+    return "unverified", ["Failed checks without repair guidance: " + ", ".join(failed)]
 
 
 def illustrate(style, query, draft, evidence, log, call):
@@ -129,8 +164,9 @@ def illustrate(style, query, draft, evidence, log, call):
             candidate = call("generation", generate_image, brief)
             log["generation"] = "created"
             log["verification"] = "unverified"
-            status, issues = call("verification", verify_image, candidate, brief, evidence)
-            log["checks"].append(dict(id=candidate.asset_id, verdict=status, issues=issues))
+            diagnostics = {}
+            status, issues = call("verification", verify_image, candidate, brief, evidence, diagnostics=diagnostics)
+            log["checks"].append(dict(id=candidate.asset_id, verdict=status, issues=issues, **diagnostics))
             if status == "pass":
                 log.update(verification="pass", generated_id=candidate.asset_id)
                 return candidate

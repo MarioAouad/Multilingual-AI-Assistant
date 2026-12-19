@@ -40,6 +40,52 @@ The full local comparison requires both embedding downloads and a full index. It
 
 Files include `manifest.json` for source hashes and model versions, `runs.csv` for aggregate retrieval scores, `per_question.jsonl` for ranked and retained spans and `summary.xlsx` for the comparison. Compare latency on the same hardware with the models warmed up. Index time for A covers the full shared build, including PDF extraction and all four strategies. B's additional vector build time is in the manifest.
 
+## RAGAS comparison and source asset audit
+
+After completing a retrieval benchmark, install the optional RAGAS evaluation dependencies and select its result directory. The RAGAS command uses OpenRouter for answer drafting and LLM-based judging and incurs API charges.
+
+```powershell
+.\.venv\Scripts\python.exe -m pip install -r requirements-ragas.txt
+.\.venv\Scripts\python.exe ragas_compare.py --benchmark results/20261219-174541
+.\.venv\Scripts\python.exe audit_ingestion.py
+```
+
+Replace the example timestamp with the completed retrieval run to compare. The RAGAS script selects the top two development configurations using the benchmark's F1 and latency rule. It evaluates the same held-out English questions and packed evidence budget with the existing answer prompt. It reports RAGAS context precision, context recall, faithfulness and factual correctness, plus coverage handling. The unanswerable question has no positive gold evidence and is excluded from reference-based retrieval metrics. Short answer keys are expanded into stand-alone factual references, recorded in the run manifest. The eclipse image task uses a factual text reference, and the partial-answer case uses its supported solar value for reference-based scoring. Drawing requests are excluded from the text coverage score. Review original crops and generated illustrations separately from these text scores. `--judge-model` optionally selects a different OpenRouter model from the default verifier.
+
+Use `--prepare-only --output results/ragas-example` to save the drafts and contexts, then `--score-only --output results/ragas-example` with the same benchmark to score them without drafting again.
+
+The result folder contains a manifest, per-question contexts and drafts, metric scores with denominators and an Excel comparison. The asset audit renders each indexed figure and table region, verifies page bounds, checks that structured table rows are retained in page text, and exports an inventory and contact sheets for visual review. Graphical table symbols and crop completeness still require visual inspection.
+
+## Visual information extraction benchmark
+
+`evaluation/vision_cases.json` defines 30 individually annotated questions for original figures and tables. The questions cover diagram labels and directions, chart values, image colors, graphical weather symbols, table values and three intentionally unsupported facts. Each case specifies the printed source page and accepted short answers. The script uses the indexed PDF region and verifies that the assistant's source resolver selects the expected asset.
+
+```powershell
+.\.venv\Scripts\python.exe vision_benchmark.py
+.\.venv\Scripts\python.exe vision_benchmark.py --cloud
+```
+
+The first command validates the cases and exports the original crops. The second runs two billable requests per question with the configured vision model. In the image condition it receives only the question and crop. In the control condition it receives the question, extracted page text, caption and any structured table cells. The accepted answers are never supplied to either condition. Normalized exact matches determine correctness, and unsupported questions require JSON `null`. Results include overall accuracy, category-level accuracy, correct answers unique to either condition, API errors and costs when reported. Review `vision_benchmark.xlsx`, `turns.jsonl` and the saved crops in the timestamped results directory.
+
+This experiment measures the ability to extract visual information from an indexed crop independently of text retrieval or answer generation. Figure routing and table region identification are checked structurally. The current application supplies table cells to the answer model, so the visual table-symbol scores measure the vision component's capability directly.
+
+## Measured comparison and visual results (December 19, 2026)
+
+EmbeddingGemma 300M with hybrid retrieval produced the two highest development scores: semantic chunking (3.50% evidence F1) and heading-aware chunking (3.25%). Both recovered 100% of the gold evidence on the seven scored held-out questions. The RAGAS text evaluation used Gemini 3.1 Flash Lite for drafting and judging, with a 1,200-token evidence budget.
+
+| RAGAS metric | Semantic + hybrid | Heading-aware + hybrid |
+|---|---:|---:|
+| Context precision | 94.82% | 82.94% |
+| Context recall | 100% | 100% |
+| Faithfulness | 92.38% | 91.43% |
+| Factual correctness | 81.00% | 76.57% |
+
+The original-crop vision test scored 29/30 (96.7%) with images and 10/30 (33.3%) with indexed text alone. The image condition answered all 24 visual-fact cases and all five table-symbol questions correctly. It also abstained on all three unsupported questions. The sole incorrect match omitted the percentage sign from the correct numeric value, 25.0.
+
+All 66 figure and 11 table regions rendered. Visual inspection found clipped axis labels on Clouds Figures 6.6, 6.7 and 6.9. Weather-symbol cells in Tables 6-2 and 6-7 require image inspection because their graphical content is absent from the extracted text cells. The astronomy table values and units examined were retained correctly.
+
+Seedream 4.5 failed verification after two attempts each for the eclipse and satellite-altitude diagrams. The original local diagrams initially received inconclusive results because Gemini returned descriptions and arrays in Boolean fields. After enforcing the verification JSON schema, the same two local candidates passed, and the two rejected Seedream candidates remained rejected on reinspection. This was a four-candidate check, with the local candidates requiring one generation each. These are exploratory results on the supplied pilot corpus and small held-out set.
+
 ## Paid end-to-end test and human review
 
 Stop the server with Ctrl+C. Set the OpenRouter key as in step 7. This next command sends the eight held-out English questions and their available French pairs through the selected configuration. It incurs cloud charges. Optionally append `--ai` to enable paid image generation for drawing requests.
@@ -58,6 +104,8 @@ $run = Get-ChildItem .\results -Directory | Sort-Object Name -Descending | Selec
 The script reports denominators for human scores and writes `review.json`. Report API failures separately from incorrect answers. The cost per accepted image includes the whole turn and unsuccessful drawing requests. Costs remain unknown when the provider omits usage.
 
 ## Independent image verification
+
+The verifier requests a strict JSON schema from OpenRouter and requires literal Boolean values for all five checks. Every completed verification records its raw response, invalid fields and failed checks in the turn log. An invalid schema response remains unverified. A valid failure with concrete issues can enter the repair loop.
 
 Five test images are in `evaluation/verification`. They include deliberate errors and must stay out of the assistant's published answers. Review solar images against p. 125 and upslope fog against p. 173. Check names, order, direction, shadow placement and legibility. Enter `pass` or `fail` in `labels.csv` under `human_verdict` for every image, then save the CSV. The following command makes five billed vision requests and records false accepts and false rejects in `verdicts.csv`.
 

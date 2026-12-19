@@ -12,7 +12,7 @@ import numpy as np
 from assistant import models
 from assistant.config import PDF_DIR, load_settings
 from assistant.corpus import PILOTS, digest, render
-from assistant.illustrate import CHECKS, eclipse
+from assistant.illustrate import CHECKS, ECLIPSE, VERIFICATION_SCHEMA, Candidate, eclipse, verify_image
 from assistant.index import Index, ROOT, ingest_documents, load
 from assistant.pipeline import Assistant, GAP, language_of, requests_drawing, translate_input
 from benchmark import CASES, gold_tokens
@@ -125,6 +125,30 @@ class ProjectTests(unittest.TestCase):
         self.assertEqual(r["verification"], "unverified")
         self.assertEqual(r["images"][0]["kind"], "original")
 
+    def test_verifier_requires_boolean_checks(self):
+        candidate = Candidate("test", eclipse())
+        malformed = {**PASS, "objects": ["Sun", "Moon", "Earth"], "layout": "horizontal", "labels": ["Moon"]}
+        diagnostics = {}
+        with patch.object(models, "ask", return_value=malformed) as ask:
+            verdict, issues = verify_image(candidate, ECLIPSE, [], diagnostics=diagnostics)
+        self.assertEqual(verdict, "unverified")
+        self.assertIn("objects, layout, labels", issues[0])
+        self.assertEqual(diagnostics["invalid_fields"], ["objects", "layout", "labels"])
+        self.assertEqual(diagnostics["response"], malformed)
+        self.assertEqual(ask.call_args.kwargs["response_schema"], VERIFICATION_SCHEMA)
+
+    def test_verifier_records_checks_and_repairs(self):
+        candidate = Candidate("test", eclipse())
+        for result, expected in [(PASS, "pass"),
+                                 ({**PASS, "labels": False, "issues": ["Correct the Moon label"]}, "retry"),
+                                 ({**PASS, "directions": False}, "unverified"),
+                                 ({**PASS, "uncertain": True}, "unverified")]:
+            with self.subTest(expected=expected, result=result), patch.object(models, "ask", return_value=result):
+                diagnostics = {}
+                verdict, _ = verify_image(candidate, ECLIPSE, [], diagnostics=diagnostics)
+                self.assertEqual(verdict, expected)
+                self.assertEqual(diagnostics["failed_checks"], [name for name in CHECKS if result[name] is False])
+
     def test_reject_invalid_citation(self):
         with patch.object(models, "ask", return_value={"coverage":"supported","claims":[
             {"text":"Fabricated", "sources":["S1000"]}]}):
@@ -157,6 +181,9 @@ class ProjectTests(unittest.TestCase):
             payload = json.loads(req.data)
             if "messages" in payload:
                 self.assertIn("image_url", payload["messages"][1]["content"][1])
+                if payload["response_format"]["type"] == "json_schema":
+                    self.assertEqual(payload["response_format"]["json_schema"], VERIFICATION_SCHEMA)
+                    self.assertIs(payload["provider"]["require_parameters"], True)
                 data = {"choices":[{"message":{"content":json.dumps(PASS)}}]}
             else:
                 data = {"data":[{"b64_json":models.encode(eclipse())}]}
@@ -164,8 +191,10 @@ class ProjectTests(unittest.TestCase):
         with patch.dict("os.environ", {"OPENROUTER_API_KEY":"fake-test-value"}), \
              patch.object(models, "urlopen", side_effect=fake):
             self.assertEqual(models.ask("inspect", {}, image=eclipse()), PASS)
+            self.assertEqual(models.ask("inspect", {}, image=eclipse(), response_schema=VERIFICATION_SCHEMA), PASS)
             self.assertEqual(models.image({}).size, (1100,500))
         self.assertEqual(urls, ["https://openrouter.ai/api/v1/chat/completions",
+                                "https://openrouter.ai/api/v1/chat/completions",
                                 "https://openrouter.ai/api/v1/images"])
 
     def test_atomic_rebuild_and_dense_modes(self):

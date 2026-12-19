@@ -13,7 +13,7 @@ from .index import terms
 REF = re.compile(r"\b(fig(?:ure)?\.?|table(?:au)?)\s*(\d+[.\-–]\d+)", re.I)
 PROTECTED = re.compile(r"\[S\d+\]|\d+(?:[.,]\d+)*(?:[⁰¹²³⁴⁵⁶⁷⁸⁹]+)?(?:\s*(?:km/h|kg|km|m/s²|K|W|°C|%)(?!\w))?")
 GAP = "I couldn't find enough evidence for this question in the indexed chapters."
-PROMPT_VERSION = "1.0"
+PROMPT_VERSION = "1.1"
 
 
 def language_of(text):
