@@ -1,0 +1,57 @@
+*{box-sizing:border-box}
+body{margin:0;color:#183650;background:#f6f8fa;font:16px/1.5 "Segoe UI",Arial,sans-serif}
+.wrap{width:min(940px,91%);margin:auto}
+header{background:#fff;border-bottom:1px solid #dfe8eb}
+header .wrap,.brand,.tools,.intro,summary,.book{display:flex;align-items:center}
+header .wrap{height:78px;gap:18px}
+.brand{font-size:26px;letter-spacing:-1px;font-weight:700;gap:8px}
+.sub{font-size:14px;color:#587084;border-left:1px solid #d5dfe4;padding-left:17px}
+#status{margin-left:auto;font-size:13px;color:#2a6368;background:#e6f3f1;border-radius:30px;padding:6px 13px;font-weight:600}
+#status:before{content:"";display:inline-block;height:7px;width:7px;border-radius:50%;background:#32998c;margin-right:8px}
+.intro{justify-content:space-between;margin:34px 0 24px;min-height:212px}
+.intro img{width:43%}
+.eyebrow{font-size:12px;font-weight:700;letter-spacing:2px;color:#277081}
+h1{font:normal 60px/1.1 Georgia,serif;letter-spacing:-2.5px;margin:12px 0}
+.intro p{color:#50687d;font-size:17px;max-width:425px;margin:0}
+form,.answer{background:white;border:1px solid #cfdee7;border-radius:20px;padding:20px 23px;box-shadow:0 8px 26px #29536a0a}
+form:focus-within{border-color:#42839b}
+textarea,button,select{font:inherit;color:inherit}
+textarea{width:100%;font-size:19px;border:none;resize:vertical;outline:none;min-height:62px}
+textarea::placeholder{color:#70869a}
+.tools{gap:18px;flex-wrap:wrap;border-top:1px solid #e9edf1;padding-top:15px}
+label{color:#526979;font-size:13px}
+select{background:#f2f6f9;border:none;color:#183650;border-radius:8px;margin-left:7px;padding:7px}
+button{cursor:pointer;border:none}
+button:disabled,select:disabled{opacity:.6;cursor:default}
+#ask{margin-left:auto;border-radius:12px;background:#163953;color:white;font-weight:600;padding:9px 21px}
+#ask span{margin-left:10px;font-size:19px}
+#ask:hover{background:#2c6483}
+#notice,.warn,.meta,#count{font-size:13px;color:#556e80}
+#notice{margin:10px 3px}
+h2{font-size:18px;font-weight:600;margin:29px 0 14px;letter-spacing:-.25px}
+#questions,#books{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+.example,.book{display:flex;gap:8px;border:1px solid #dce5ea;border-radius:14px;padding:18px;background:#fff;text-align:left;text-decoration:none;color:#1b3954}
+.example{flex-direction:column;line-height:1.45}
+.example strong{display:flex;width:100%;justify-content:space-between;font-size:13px;color:#217183}
+.example:nth-child(2) strong{color:#a55331}
+.example:nth-child(3) strong{color:#555bad}
+.example:hover,.book:hover{border-color:#78a6bb;box-shadow:0 3px 8px #26495b0d}
+#books{grid-template-columns:repeat(2,1fr)}
+#count{margin-left:10px;font-weight:400}
+.book{gap:13px;padding:14px 17px}
+.book:before{content:"PDF";font-size:11px;border-radius:5px;color:#a64d35;background:#fff0e9;font-weight:700;padding:12px 7px}
+.book span{margin-left:auto;color:#59758a;font-size:13px}
+.library{padding-bottom:40px}
+.answer{margin:25px 0}
+.answer h2{font:normal 23px Georgia,serif;margin:0 0 14px}
+.answer p,details{white-space:pre-wrap;overflow-wrap:anywhere}
+.answer img{max-width:100%;max-height:480px;border-radius:10px;display:block;margin:10px auto}
+figure{margin:20px 0}
+figcaption{font-size:14px;color:#335d7b}
+details{border-top:1px solid #e6ebef;padding:10px 0;color:#526879;font-size:14px}
+summary{cursor:pointer;justify-content:space-between;gap:10px}
+summary:before{content:"+"}details[open] summary:before{content:"−"}
+summary a{margin-left:auto}a{color:#136894}
+.warn{background:#fff5e3;color:#86532a;padding:9px 12px;border-radius:7px}
+@media(max-width:790px){.sub{display:none}.tools{gap:9px}label{display:flex;flex-direction:column}select{margin:3px 0 0}h1{font-size:46px}.intro img{width:36%}#questions,#books{grid-template-columns:1fr}}
+@media(max-width:560px){.intro img{display:none}.intro{min-height:0;margin-top:25px}.intro p{font-size:16px}form,.answer{padding:16px}#ask{width:100%}label,select{font-size:12px}select{padding:7px 2px}#status{font-size:11px}#questions{gap:9px}.example{padding:12px 15px}header .wrap{height:64px}.tools{justify-content:space-between}h1{font-size:43px}}

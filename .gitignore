@@ -1,0 +1,16 @@
+.venv/
+__pycache__/
+*.pyc
+.data/
+tmp/
+results/
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+.vscode/
+.idea/
+*.pdf
+!/Ch06-clouds-v102b.pdf
+!/OpenStax_Astronomy_2e_Chapters_4_and_15.pdf

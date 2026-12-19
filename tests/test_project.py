@@ -1,0 +1,174 @@
+"""No external services, no downloads and no paid calls."""
+import io
+import json
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+import numpy as np
+
+from assistant import models
+from assistant.corpus import PILOTS, render
+from assistant.illustrate import CHECKS, eclipse
+from assistant.index import Index, ROOT, ingest_documents, load
+from assistant.pipeline import Assistant, GAP, language_of, requests_drawing, translate_input
+from benchmark import CASES, gold_tokens
+
+PASS = {**dict.fromkeys(CHECKS, True), "uncertain": False, "issues": []}
+DRAFT = {"coverage": "supported", "claims": [
+    {"text": "The Moon casts its shadow on Earth.", "sources": ["S1"]}]}
+
+
+class ProjectTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.index = Index(mode="bm25")
+        cls.offline = Assistant(cls.index, record=False)
+        cls.cloud = Assistant(cls.index, cloud=True, record=False)
+
+    def test_integrity(self):
+        self.index.check_sources()
+        self.assertEqual(len(self.index.pages), 100)
+        self.assertEqual({d["sha256"] for d in self.index.data["sources"]}, set(PILOTS))
+        self.assertEqual(len(self.index.data["errors"]), 2)
+        self.assertEqual(len([a for p,a in self.index.assets if a["kind"]=="Figure"]), 66)
+
+    def test_figures(self):
+        for ref, printed, pdf in [("4.22", 125, 27), ("6.3", 161, 3), ("15.1", 501, 41)]:
+            r = self.offline.answer("Show Figure " + ref)
+            self.assertIn(f"p. {printed}", r["images"][0]["label"])
+            self.assertTrue(r["images"][0]["href"].endswith(f"#page={pdf}"))
+
+    def test_description_and_ambiguity(self):
+        r = self.offline.answer("Show the figure about phases of the Moon.")
+        self.assertIn("Figure 4.14", r["images"][0]["label"])
+        for q in ("Show the figure", "Show Figure 3.123", "Figure 4.22 or Figure 6.3?"):
+            self.assertEqual(self.offline.answer(q)["route"], "clarify")
+
+    def test_structured_cells(self):
+        a = self.index.pages["astro-43"]["assets"][0]
+        self.assertIn("3.8 × 10²⁶ W", [row[-1] for row in a["cells"]])
+        r = self.offline.answer("What is the effective temperature in Table 15.1?")
+        self.assertIn("5800 K", r["answer"])
+        self.assertIn("p. 503", r["sources"][1]["label"])
+
+    def test_gap(self):
+        self.assertEqual(self.offline.answer("What is the capital of Iceland?")["answer"], GAP)
+        with patch.object(models, "ask", return_value={"coverage":"missing"}):
+            r = self.cloud.answer("Draw a portrait of an imaginary city")
+        self.assertEqual(r["generation"], "skipped")
+        self.assertFalse(r["images"])
+
+    def test_benchmark_annotations(self):
+        cases = load(CASES)
+        self.assertEqual(sum(c["id"][0] == "d" for c in cases), 20)
+        for case in cases:
+            self.assertEqual(bool(gold_tokens(self.index, case)), bool(case["gold"]))
+
+    def test_no_double_count(self):
+        chunks = self.index.chunks
+        packed = self.index.pack([chunks[0]] + chunks)
+        keys = [(s["page"], i) for s in packed for i in range(s["start"],s["end"])]
+        self.assertEqual(len(keys), 1200)
+        self.assertEqual(len(set(keys)), len(keys))
+
+    def test_explicit_only(self):
+        for q in ("Do not draw it", "Show Figure 4.22", "How do I draw an eclipse?",
+                  "Ne dessine pas de schéma", "Describe the image", "What does this figure illustrate?"):
+            self.assertFalse(requests_drawing(q), q)
+        for q in ("Draw an eclipse", "Create a diagram", "Dessine un schéma", "Génère une image"):
+            self.assertTrue(requests_drawing(q), q)
+
+    @patch.object(models, "ask", side_effect=[{"observations":"Earth, Moon, Sun"}, DRAFT, PASS])
+    def test_both_images(self, api):
+        result = self.cloud.answer("Show Figure 4.22 and draw a total solar eclipse.")
+        self.assertEqual([a["kind"] for a in result["images"]], ["original", "generated"])
+        self.assertEqual(result["verification"], "pass")
+        self.assertEqual(api.call_count, 3)
+
+    def test_retry_and_fail_closed(self):
+        failed = {**PASS, "labels":False, "issues":["Fix labels"]}
+        with patch.object(models, "ask", side_effect=[{}, DRAFT, failed, failed]), \
+             patch.object(models, "image", return_value=eclipse()) as generator:
+            result = self.cloud.answer("Show Figure 4.22 and draw a total solar eclipse.", style="ai")
+            self.assertEqual(generator.call_count, 2)
+            self.assertEqual(result["verification"], "unverified")
+            self.assertEqual(len(result["images"]), 1)
+            self.assertIn("[S1]", result["answer"])
+
+    def test_verifier_outage(self):
+        with patch.object(models, "ask", side_effect=[{}, DRAFT, models.Unavailable("Offline")]):
+            r = self.cloud.answer("Show Figure 4.22 and draw a total solar eclipse.")
+        self.assertEqual(r["verification"], "unverified")
+        self.assertEqual(r["images"][0]["kind"], "original")
+
+    def test_reject_invalid_citation(self):
+        with patch.object(models, "ask", return_value={"coverage":"supported","claims":[
+            {"text":"Fabricated", "sources":["S1000"]}]}):
+            r = self.cloud.answer("What is fog?")
+        self.assertNotIn("Fabricated", r["answer"])
+
+    def test_french(self):
+        self.assertEqual(language_of("Comment se forme le brouillard ?"), "fr")
+        with patch.object(models, "ask", side_effect=[{"text":"Show Figure 4.22"}, {}, DRAFT,
+                                                        {"text":"La Lune projette son ombre sur la Terre. [S1]"}]):
+            r = self.cloud.answer("Montre la figure 4.22")
+        self.assertEqual(r["reply_language"], "fr")
+        self.assertIn("La Lune", r["answer"])
+        self.assertIn("#page=27", r["sources"][0]["href"])
+
+    def test_translation_failures(self):
+        with patch.object(models, "ask", return_value={"text":"Show Figure 4.23"}):
+            r = self.cloud.answer("Montre la figure 4.22")
+            self.assertEqual(r["route"], "translation_failed")
+            self.assertFalse(r["query"])
+        with patch.object(models, "ask", side_effect=[DRAFT, {"text":"Faux [S3]"}]):
+            r = self.cloud.answer("Explain the Moon's shadow", reply="fr")
+            self.assertEqual(r["draft"], r["answer"])
+            self.assertTrue(r["warnings"])
+
+    def test_openrouter_contract(self):
+        urls = []
+        def fake(req, timeout):
+            urls.append(req.full_url)
+            payload = json.loads(req.data)
+            if "messages" in payload:
+                self.assertIn("image_url", payload["messages"][1]["content"][1])
+                data = {"choices":[{"message":{"content":json.dumps(PASS)}}]}
+            else:
+                data = {"data":[{"b64_json":models.encode(eclipse())}]}
+            return io.BytesIO(json.dumps(data).encode())
+        with patch.dict("os.environ", {"OPENROUTER_API_KEY":"fake-test-value"}), \
+             patch.object(models, "urlopen", side_effect=fake):
+            self.assertEqual(models.ask("inspect", {}, image=eclipse()), PASS)
+            self.assertEqual(models.image({}).size, (1100,500))
+        self.assertEqual(urls, ["https://openrouter.ai/api/v1/chat/completions",
+                                "https://openrouter.ai/api/v1/images"])
+
+    def test_atomic_rebuild_and_dense_modes(self):
+        import pypdfium2 as pdfium
+        def fake_embed(texts, model, query=False):
+            return np.tile(np.array([[1.,0.]], dtype=np.float32), (len(texts),1))
+        with tempfile.TemporaryDirectory() as temp, \
+             patch.object(models,"embed",side_effect=fake_embed), \
+             patch.object(models,"versions",return_value={models.A:"test"}):
+            root = Path(temp)
+            def replace(filename, n):
+                with pdfium.PdfDocument(next(ROOT.glob(filename))) as src, pdfium.PdfDocument.new() as doc:
+                    doc.import_pages(src, [n])
+                    doc.save(root / "sample.pdf")
+            replace("OpenStax*.pdf", 26)
+            before = ingest_documents(root, root=root/"index")
+            for strategy in before["counts"]:
+                for mode in ("bm25", "semantic", "hybrid"):
+                    idx = Index(root/"index", strategy, mode)
+                    self.assertTrue(idx.retrieve_chunks("eclipse"))
+            replace("Ch06*.pdf", 14)
+            after = ingest_documents(root, root=root/"index")
+            self.assertNotEqual(before["build"], after["build"])
+            self.assertFalse(Index(root/"index",mode="bm25").retrieve_chunks("eclipse"))
+            (root / "sample.pdf").write_bytes(b"invalid")
+            with self.assertRaises(Exception):
+                ingest_documents(root, root=root/"index")
+            self.assertEqual(Index(root/"index").data["build"], after["build"])

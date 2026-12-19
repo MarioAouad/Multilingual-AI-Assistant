@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Orbit · Textbook assistant</title>
+<link rel="stylesheet" href="/style.css"><script defer src="/app.js"></script>
+</head>
+<body>
+<header><div class="wrap"><div class="brand"><svg width="38" height="38" viewBox="0 0 40 40" fill="none" aria-hidden="true"><circle cx="20" cy="20" r="12" fill="#ffbc71"/><ellipse cx="20" cy="20" rx="21" ry="7" transform="rotate(-35 20 20)" stroke="#183757" stroke-width="2"/><circle cx="33" cy="7" r="3" fill="#317c9b"/></svg>Orbit</div>
+<span class="sub">Textbook assistant</span><span id="status">Reading index…</span></div></header>
+<main class="wrap">
+<section class="intro"><div><div class="eyebrow">ASTRONOMY &amp; METEOROLOGY</div>
+<h1>Explore the sky.</h1>
+<p id="description">Ask a question, find a figure or check a value against the original page.</p></div><img alt="" src="/sky.svg"></section>
+<form id="composer">
+<textarea id="question" rows="2" maxlength="1500" aria-label="Question" placeholder="Ask about eclipses, clouds or the Sun…" required></textarea>
+<div class="tools">
+<label>Question<select id="language" aria-label="Question language"><option value="auto">Detect</option><option value="en">English</option><option value="fr">Français</option><option value="ar">العربية</option></select></label>
+<label>Reply<select id="reply" aria-label="Reply language"><option value="auto">Match</option><option value="en">English</option><option value="fr">Français</option><option value="ar">العربية</option></select></label>
+<label>Drawing<select id="style" aria-label="Drawing style"><option value="local">Local diagram</option><option value="ai">AI image · paid</option></select></label>
+<button id="ask" type="submit">Ask <span>↗</span></button>
+</div></form>
+<p id="notice"></p>
+<div id="output" aria-live="polite"></div>
+<section id="examples"><h2>Try a question</h2><div id="questions"></div></section>
+<section class="library"><h2>Your sources <span id="count"></span></h2><div id="books"></div></section>
+</main></body></html>

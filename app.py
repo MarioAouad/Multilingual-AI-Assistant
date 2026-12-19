@@ -1,0 +1,128 @@
+"""Command-line entry point and loopback-only web UI."""
+import argparse
+import json
+import mimetypes
+import os
+import threading
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import urlsplit
+
+from assistant import models
+from assistant.index import DATA, ROOT, Index, ingest_documents, load
+from assistant.pipeline import Assistant
+
+
+def handler(assistant):
+    index = assistant.index
+    files = {"/pdf/" + s["book"]: index.folder / (s["book"] + ".pdf")
+             for s in index.data["sources"]}
+    files.update({"/": ROOT / "web/index.html", "/app.js": ROOT / "web/app.js",
+                  "/style.css": ROOT / "web/style.css", "/sky.svg": ROOT / "web/sky.svg"})
+    lock = threading.Lock()  # Serialize PDFium and JSONL writes.
+
+    class Handler(BaseHTTPRequestHandler):
+        def send(self, status, obj, mime="application/json; charset=utf-8"):
+            payload = obj if isinstance(obj, bytes) else json.dumps(obj, ensure_ascii=False).encode()
+            self.send_response(status)
+            self.send_header("Content-Type", mime)
+            self.send_header("Content-Length", str(len(payload)))
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("Content-Security-Policy",
+                             "default-src 'self'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'")
+            self.end_headers()
+            self.wfile.write(payload)
+
+        def allowed(self):
+            port = self.server.server_port
+            hosts = {f"localhost:{port}", f"127.0.0.1:{port}"}
+            return self.headers.get("Host") in hosts and self.headers.get("Origin") in (
+                None, *("http://" + h for h in hosts))
+
+        def do_GET(self):
+            if not self.allowed():
+                return self.send(403, {})
+            path = urlsplit(self.path).path
+            if path == "/status":
+                return self.send(200, dict(cloud=assistant.cloud, mode=index.mode,
+                                           strategy=index.strategy, sources=index.data["sources"],
+                                           figures=sum(a["kind"] == "Figure" for _, a in index.assets)))
+            if path not in files:
+                return self.send(404, {})
+            file = files[path]
+            return self.send(200, file.read_bytes(), mimetypes.guess_type(file)[0])
+
+        def do_POST(self):
+            if not self.allowed() or self.path != "/ask" or self.headers.get_content_type() != "application/json":
+                return self.send(403, {})
+            try:
+                length = int(self.headers.get("Content-Length", "0"))
+                if not 1 <= length <= 16000:
+                    return self.send(413, {"error": "Question too long."})
+                body = json.loads(self.rfile.read(length))
+                if not isinstance(body, dict) or not isinstance(body.get("question"), str):
+                    raise ValueError
+                if any(body.get(k, "auto") not in ("auto", "fr", "en", "ar") for k in ("language", "reply")):
+                    raise ValueError
+                with lock:
+                    answer = assistant.answer(body["question"], body.get("language", "auto"),
+                                              body.get("reply", "auto"), body.get("style", "local"))
+                self.send(200, answer)
+            except (ValueError, TypeError):
+                self.send(400, {"error": "Check the question and selected options."})
+            except (BrokenPipeError, ConnectionResetError):
+                pass
+            except Exception as exc:
+                print(type(exc).__name__, flush=True)
+                self.send(500, {"error": "Could not finish this turn. Check the server and index."})
+    return Handler
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    actions = parser.add_subparsers(dest="action", required=True)
+    ingest = actions.add_parser("ingest")
+    ingest.add_argument("--sparse", action="store_true", help="BM25 only, no Ollama needed")
+    ingest.add_argument("--directory", default=ROOT)
+    serve = actions.add_parser("serve")
+    serve.add_argument("--cloud", action="store_true", help="Enable billable OpenRouter requests")
+    serve.add_argument("--port", type=int, default=8765)
+    serve.add_argument("--winner", action="store_true", help="Use the frozen benchmark selection")
+    serve.add_argument("--no-log", action="store_true")
+    args = parser.parse_args()
+    if args.action == "ingest":
+        data = ingest_documents(args.directory, sparse=args.sparse)
+        print(f"{len(data['pages'])} pages in {data['seconds']} s", data["counts"])
+        for warning in data["errors"]:
+            print("Warning:", warning)
+        return
+    if not (DATA / "current").is_file():
+        parser.error("Build an index with python app.py ingest or python app.py ingest --sparse")
+    if args.cloud and not os.getenv("OPENROUTER_API_KEY"):
+        parser.error("Set OPENROUTER_API_KEY before enabling --cloud.")
+    selection = {}
+    if args.winner:
+        path = DATA / (DATA / "current").read_text().strip() / "winner.json"
+        if not path.exists():
+            parser.error("Run python benchmark.py first.")
+        selection = load(path)
+    idx = Index(**selection)
+    idx.check_sources()
+    idx.check_model()
+    assistant = Assistant(idx, args.cloud, not args.no_log)
+    server = ThreadingHTTPServer(("127.0.0.1", args.port), handler(assistant))
+    print(f"http://127.0.0.1:{server.server_port} · {idx.mode} · "
+          f"{'OpenRouter' if args.cloud else 'Source search only'}", flush=True)
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        server.server_close()
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except models.Unavailable as error:
+        raise SystemExit(str(error)) from error

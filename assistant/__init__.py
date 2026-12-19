@@ -1,0 +1,1 @@
+"""Local textbook assistant."""
