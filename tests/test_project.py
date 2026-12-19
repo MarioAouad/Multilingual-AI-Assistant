@@ -1,6 +1,7 @@
 """No external services, no downloads and no paid calls."""
 import io
 import json
+import os
 import tempfile
 import unittest
 from pathlib import Path
@@ -9,7 +10,8 @@ from unittest.mock import patch
 import numpy as np
 
 from assistant import models
-from assistant.corpus import PILOTS, render
+from assistant.config import PDF_DIR, load_settings
+from assistant.corpus import PILOTS, digest, render
 from assistant.illustrate import CHECKS, eclipse
 from assistant.index import Index, ROOT, ingest_documents, load
 from assistant.pipeline import Assistant, GAP, language_of, requests_drawing, translate_input
@@ -33,6 +35,26 @@ class ProjectTests(unittest.TestCase):
         self.assertEqual({d["sha256"] for d in self.index.data["sources"]}, set(PILOTS))
         self.assertEqual(len(self.index.data["errors"]), 2)
         self.assertEqual(len([a for p,a in self.index.assets if a["kind"]=="Figure"]), 66)
+
+    def test_pdf_directory(self):
+        self.assertEqual(PDF_DIR, ROOT / "data" / "pdfs")
+        self.assertEqual({digest(p) for p in PDF_DIR.glob("*.pdf")}, set(PILOTS))
+        with tempfile.TemporaryDirectory() as tmp:
+            with self.assertRaisesRegex(ValueError, "No PDFs found"):
+                ingest_documents(tmp, sparse=True, root=Path(tmp) / "index")
+
+    def test_local_settings(self):
+        with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ, {"CHAT_MODEL":"shell"}, clear=True):
+            path = Path(tmp) / ".env"
+            load_settings(path)
+            self.assertNotIn("OPENROUTER_API_KEY", os.environ)
+            path.write_text('OPENROUTER_API_KEY="test-only"\nCHAT_MODEL=file\nEMBED_A=\nOTHER=ignore\n',
+                            encoding="utf-8-sig")
+            load_settings(path)
+            self.assertEqual(os.environ["CHAT_MODEL"], "shell")
+            self.assertEqual(os.environ["OPENROUTER_API_KEY"], "test-only")
+            self.assertNotIn("EMBED_A", os.environ)
+            self.assertNotIn("OTHER", os.environ)
 
     def test_figures(self):
         for ref, printed, pdf in [("4.22", 125, 27), ("6.3", 161, 3), ("15.1", 501, 41)]:
@@ -155,7 +177,7 @@ class ProjectTests(unittest.TestCase):
              patch.object(models,"versions",return_value={models.A:"test"}):
             root = Path(temp)
             def replace(filename, n):
-                with pdfium.PdfDocument(next(ROOT.glob(filename))) as src, pdfium.PdfDocument.new() as doc:
+                with pdfium.PdfDocument(next(PDF_DIR.glob(filename))) as src, pdfium.PdfDocument.new() as doc:
                     doc.import_pages(src, [n])
                     doc.save(root / "sample.pdf")
             replace("OpenStax*.pdf", 26)

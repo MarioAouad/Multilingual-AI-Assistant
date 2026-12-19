@@ -8,7 +8,33 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlsplit
 
 from assistant import models
-from assistant.index import DATA, ROOT, Index, ingest_documents, load
+from assistant.config import ENV_FILE, PDF_DIR, ROOT
+from assistant.index import DATA, Index, ingest_documents, load
+
+
+def check_setup():
+    """Report local setup without printing secrets or contacting OpenRouter."""
+    files = sorted(p for p in PDF_DIR.glob("*.pdf") if p.is_file())
+    print(f"PDFs in {PDF_DIR}: {len(files)}")
+    for file in files:
+        print(" -", file.name)
+    print(".env:", "found" if ENV_FILE.is_file() else "absent")
+    print("OpenRouter key:", "configured (untested)" if os.getenv("OPENROUTER_API_KEY")
+          else "missing - set OPENROUTER_API_KEY in .env for cloud mode")
+    try:
+        installed = models.versions()
+    except models.Unavailable:
+        print("Ollama: offline - start the Ollama app")
+    else:
+        for model, purpose in [(models.A, "search"), (models.B, "optional benchmark")]:
+            status = "installed" if model in installed else f"missing - run ollama pull {model}"
+            print(f"{model} ({purpose}): {status}")
+    try:
+        build = (DATA / "current").read_text(encoding="ascii").strip()
+        info = load(DATA / build / "index.json")
+        print("Active index:", info["model"] or "BM25 only - run app.py ingest for hybrid search")
+    except (OSError, ValueError, KeyError):
+        print("Active index: unavailable - run app.py ingest")
 from assistant.pipeline import Assistant
 
 
@@ -81,17 +107,23 @@ def handler(assistant):
 def main():
     parser = argparse.ArgumentParser()
     actions = parser.add_subparsers(dest="action", required=True)
+    actions.add_parser("check", help="Check local setup without making cloud requests")
     ingest = actions.add_parser("ingest")
     ingest.add_argument("--sparse", action="store_true", help="BM25 only, no Ollama needed")
-    ingest.add_argument("--directory", default=ROOT)
+    ingest.add_argument("--directory", default=PDF_DIR, help="Source folder (default: data/pdfs)")
     serve = actions.add_parser("serve")
     serve.add_argument("--cloud", action="store_true", help="Enable billable OpenRouter requests")
     serve.add_argument("--port", type=int, default=8765)
     serve.add_argument("--winner", action="store_true", help="Use the frozen benchmark selection")
     serve.add_argument("--no-log", action="store_true")
     args = parser.parse_args()
+    if args.action == "check":
+        return check_setup()
     if args.action == "ingest":
-        data = ingest_documents(args.directory, sparse=args.sparse)
+        try:
+            data = ingest_documents(args.directory, sparse=args.sparse)
+        except ValueError as error:
+            parser.error(str(error))
         print(f"{len(data['pages'])} pages in {data['seconds']} s", data["counts"])
         for warning in data["errors"]:
             print("Warning:", warning)
@@ -99,7 +131,7 @@ def main():
     if not (DATA / "current").is_file():
         parser.error("Build an index with python app.py ingest or python app.py ingest --sparse")
     if args.cloud and not os.getenv("OPENROUTER_API_KEY"):
-        parser.error("Set OPENROUTER_API_KEY before enabling --cloud.")
+        parser.error("Set OPENROUTER_API_KEY in .env beside app.py before enabling --cloud.")
     selection = {}
     if args.winner:
         path = DATA / (DATA / "current").read_text().strip() / "winner.json"

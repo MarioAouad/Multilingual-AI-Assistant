@@ -1,6 +1,6 @@
 # Orbit · Multilingual textbook assistant
 
-Ask a question in English or French, inspect a cited passage and open the original PDF on the correct page. The two pilot PDFs stay in this folder. The app runs on your Windows PC.
+Ask a question in English or French, inspect a cited passage and open the original PDF on the correct page. The two pilot PDFs live in [data/pdfs/](data/pdfs/). The app runs on your Windows PC.
 
 **[Start with the Windows setup guide](SETUP.md)** for installation commands and the purpose of each component. **[Read the design review and evaluation instructions](EVALUATION.md)** before reporting results.
 
@@ -11,14 +11,15 @@ With Git and Python 3.12 available, run these commands in PowerShell to try the 
 ```powershell
 git clone https://github.com/MarioAouad/Multilingual-AI-Assistant.git
 Set-Location Multilingual-AI-Assistant
-py -3.12 -m venv .venv
+python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
+.\.venv\Scripts\python.exe app.py check
 .\.venv\Scripts\python.exe app.py ingest --sparse
 .\.venv\Scripts\python.exe -m unittest discover -s tests -v
 .\.venv\Scripts\python.exe app.py serve
 ```
 
-Open [the local app](http://127.0.0.1:8765) and try *Show Figure 4.22*. For multilingual answers, complete steps 5–7 in [SETUP.md](SETUP.md).
+Open [the local app](http://127.0.0.1:8765) and try *Show Figure 4.22*. For multilingual answers, complete steps 5–7 in [SETUP.md](SETUP.md). Create a local `.env` from [.env.example](.env.example) if it is missing and fill in `OPENROUTER_API_KEY`. Keep the key private.
 
 ## Pilot sources
 
@@ -48,6 +49,8 @@ The repository includes these two source files so that the tests and [offline ba
 
 | File | Purpose |
 |---|---|
+| `data/pdfs/` | Input folder for the English RAG corpus |
+| `assistant/config.py` and `.env.example` | Project paths and optional local configuration |
 | `app.py` and `web/` | Loopback HTTP server and browser interface |
 | `assistant/corpus.py` | Column-aware PDF extraction, figure boxes, tables and printed page numbers |
 | `assistant/index.py` | Versioned snapshots, chunking, embeddings, BM25 and evidence packing |
@@ -63,4 +66,4 @@ The server listens on `127.0.0.1`. It has no user accounts and is intended for a
 
 The local `.data/current` pointer selects a snapshot with copies of the PDFs, page metadata, chunks and vectors. Turn logs in `.data/<build>/turns.jsonl` include questions, sources, drafts, replies, routes, image IDs, timing and reported usage. Use `--no-log` to disable turn logs. Benchmark exports can also contain excerpts and generated images. Git ignores new PDFs, local snapshots, logs, new runs under `results/`, virtual environments and environment files.
 
-The supplied textbook files remain unchanged. Keep them beside `app.py`. No installation, download or cloud call happens automatically on import.
+Place source PDFs directly inside `data/pdfs/`. To use another collection, run `app.py ingest --directory "C:\path\to\pdfs"` with your virtual environment's Python. Rebuild after changing the collection and restart the server. The benchmark expects the two original files. No installation, download or cloud call happens automatically on import.

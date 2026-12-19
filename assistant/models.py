@@ -10,6 +10,10 @@ from urllib.request import Request, urlopen
 import numpy as np
 from PIL import Image
 
+from .config import load_settings
+
+load_settings()
+
 CHAT = os.getenv("CHAT_MODEL", "google/gemini-3.1-flash-lite")
 VISION = os.getenv("VISION_MODEL", CHAT)
 VERIFIER = os.getenv("VERIFY_MODEL", VISION)

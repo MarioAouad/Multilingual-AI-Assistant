@@ -7,28 +7,31 @@ Run the commands in **PowerShell**. Skip any tools you already have installed.
 ```powershell
 git clone https://github.com/MarioAouad/Multilingual-AI-Assistant.git
 Set-Location Multilingual-AI-Assistant
-Get-ChildItem -Filter '*.pdf'
+Get-ChildItem -LiteralPath .\data\pdfs -Filter '*.pdf'
 ```
 
-If you already have the project folder, open PowerShell there and skip the clone and directory change. You should see the Clouds and OpenStax files. Keep the command window open for the next steps.
+If you already have the project folder, open PowerShell there and skip the clone and directory change. The last command should show the Clouds and OpenStax PDFs. Keep the command window open for the next steps. The app reads source PDFs from `data/pdfs/` and saves generated indexes and source snapshots under `.data/`.
 
 ## 2. Get Python 3.12
 
-Python runs the PDF reader, search system, web server and tests. If you already have Python 3.12, check it with `py -3.12 --version` and skip installation. Otherwise get the **Python install manager** from [python.org](https://www.python.org/downloads/windows/). After installing the manager, reopen PowerShell in the project folder, then run these commands from the [Windows Python guide](https://docs.python.org/3/using/windows.html).
+Python runs the PDF reader, search system, web server and tests. Run `python --version`. If the result is Python 3.12.x, including Anaconda's Python 3.12, continue to step 3. If you use Anaconda and PowerShell opens the Microsoft Store, open **Anaconda PowerShell Prompt** in the project folder instead.
+
+If Python 3.12 is missing, get the **Python install manager** from [python.org](https://www.python.org/downloads/windows/). Reopen PowerShell in the project folder, then run these commands from the [Windows Python guide](https://docs.python.org/3/using/windows.html).
 
 ```powershell
 py install 3.12
 py -3.12 --version
 ```
 
-If an older Python launcher does not understand `py install`, use the install manager command `pymanager install 3.12`. The next step needs a working `py -3.12`.
+If `py -3.12` works but `python` points to a different version, replace the first command in step 3 with `py -3.12 -m venv .venv`.
 
-## 3. Create an isolated environment and install five packages
+## 3. Create an isolated environment and install six packages
 
 ```powershell
-py -3.12 -m venv .venv
+python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
 .\.venv\Scripts\python.exe -m pip check
+.\.venv\Scripts\python.exe app.py check
 ```
 
 The [virtual environment](https://docs.python.org/3/library/venv.html) keeps this project's packages separate. Calling its Python directly avoids PowerShell activation scripts.
@@ -40,10 +43,13 @@ The [virtual environment](https://docs.python.org/3/library/venv.html) keeps thi
 | [Pillow](https://pypi.org/project/pillow/13.0.0/) | Create diagrams and prepare image crops |
 | [NumPy](https://pypi.org/project/numpy/2.3.5/) | Store embedding vectors and compute similarity |
 | [openpyxl](https://pypi.org/project/openpyxl/3.1.5/) | Export benchmark results and read human scores from Excel |
+| [python-dotenv](https://pypi.org/project/python-dotenv/1.2.1/) | Read the local OpenRouter key and model settings from `.env` |
 
-Pip also installs their supporting libraries. You do not need Node, Docker, a vector database, a separate GPU toolkit or a paid key for the first test.
+Pip also installs their supporting libraries. You do not need Node, Docker, a vector database, a separate GPU toolkit or a paid key for the first test. The `check` command reads local settings, lists source PDFs, checks the active index and asks local Ollama which models are installed. It does not print your key or check your account with OpenRouter. Missing cloud credentials and an offline Ollama service are fine for step 4.
 
-## 4. Test the PDFs before using any cloud service
+## 4. Optional offline test
+
+For a quick check without any model download, run the following. Skip this step if you are going straight to full setup. Running `ingest --sparse` after a full build switches the active index back to keyword search.
 
 ```powershell
 .\.venv\Scripts\python.exe app.py ingest --sparse
@@ -75,20 +81,29 @@ If `ollama list` cannot connect, run `ollama serve` in a separate terminal and l
 
 Wait for the page count and all four chunk counts. This takes longer than the offline build because it embeds documents and detects semantic boundaries. The index is persistent. Rebuild after changing PDFs, extraction code or the embedding model. Restart the web server to load the new snapshot. A failed build leaves the last working pointer in place.
 
+For the supplied files, expect 100 pages. After indexing you can run `.\.venv\Scripts\python.exe -m unittest discover -s tests -v` to check the 18 offline tests. Live OpenRouter calls are simulated in these tests.
+
 ## 7. Configure OpenRouter and start the multilingual assistant
 
-Create a limited-budget key on [OpenRouter's Keys page](https://openrouter.ai/settings/keys). Check model availability and pricing for your account first. Enter the key only at the hidden PowerShell prompt. Keep it out of chat, source files and screenshots.
+Create a limited-budget key on [OpenRouter's Keys page](https://openrouter.ai/settings/keys). Check model availability and pricing for your account first. One key covers translation, answers, image analysis, verification and optional image generation. You can leave the model settings commented out.
 
 ```powershell
-$secret = Read-Host 'Paste your OpenRouter API key' -AsSecureString
-$env:OPENROUTER_API_KEY = [System.Net.NetworkCredential]::new('', $secret).Password
-Remove-Variable secret
+if (!(Test-Path -LiteralPath .env)) { Copy-Item -LiteralPath .env.example -Destination .env }
+notepad .env
+```
+
+In the local `.env` file beside `app.py`, paste your actual key immediately after `OPENROUTER_API_KEY=`. Save the file as `.env`, without a `.txt` extension. Keep the key out of `.env.example`, commits, chat and screenshots. The app reads `.env` on startup. Restart after edits. Existing PowerShell environment variables take precedence.
+
+```powershell
+.\.venv\Scripts\python.exe app.py check
 .\.venv\Scripts\python.exe app.py serve --cloud
 ```
 
 Open [http://127.0.0.1:8765](http://127.0.0.1:8765). The status should say **OpenRouter · HYBRID** with the default full index. Try *Quelle est la température effective du Soleil selon le tableau 15.1 ?* Check for **5800 K** and a citation to page 503. Expand the English draft to check the translation.
 
-The server uses [OpenRouter authentication](https://openrouter.ai/docs/api/reference/authentication). The key lives in the current PowerShell process and is inherited by the server. To clear it after stopping the server, run `Remove-Item Env:OPENROUTER_API_KEY` or close that terminal. On subsequent launches, repeat steps 1 and 7 using your existing key. Start Ollama first.
+The server uses [OpenRouter authentication](https://openrouter.ai/docs/api/reference/authentication). The key stays in plain text in your private local `.env`, which Git ignores. To avoid storing the key on disk, leave the file blank and set the key in the PowerShell session instead. To use the file again after a shell override, run `Remove-Item Env:OPENROUTER_API_KEY` in that session.
+
+**On subsequent launches**, start Ollama, open PowerShell in the project folder and run `.\.venv\Scripts\python.exe app.py serve --cloud`. No need to recreate the environment, pull models or reindex unchanged documents.
 
 ### Cloud model choices
 

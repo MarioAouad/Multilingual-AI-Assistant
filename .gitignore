@@ -12,5 +12,5 @@ results/
 .vscode/
 .idea/
 *.pdf
-!/Ch06-clouds-v102b.pdf
-!/OpenStax_Astronomy_2e_Chapters_4_and_15.pdf
+!/data/pdfs/Ch06-clouds-v102b.pdf
+!/data/pdfs/OpenStax_Astronomy_2e_Chapters_4_and_15.pdf

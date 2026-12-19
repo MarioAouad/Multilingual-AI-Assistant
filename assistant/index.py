@@ -11,9 +11,9 @@ from pathlib import Path
 import numpy as np
 
 from . import models
+from .config import PDF_DIR, ROOT
 from .corpus import extract, digest, locator
 
-ROOT = Path(__file__).resolve().parents[1]
 DATA = ROOT / ".data"
 TOKEN = re.compile(r"\d+(?:[.,]\d+)*|[^\W\d_]+|[^\s]", re.UNICODE)
 STOP = set("a an the in and of is was when what how on do does why about show me explain for to by are it that from which can you this please as at with give my draw diagram".split())
@@ -106,7 +106,13 @@ def load(path):
     return json.loads(path.read_text(encoding="utf8"))
 
 
-def ingest_documents(input_directory=ROOT, *, sparse=False, root=DATA):
+def ingest_documents(input_directory=PDF_DIR, *, sparse=False, root=DATA):
+    input_directory = Path(input_directory)
+    if not any(p.is_file() for p in input_directory.glob("*.pdf")):
+        raise ValueError(f"No PDFs found in {input_directory}. Add PDFs or use --directory.")
+    versions = {} if sparse else models.versions()
+    if not sparse and models.A not in versions:
+        raise models.Unavailable(f"Missing embedding model. Run ollama pull {models.A}")
     start = time.perf_counter()
     build = uuid.uuid4().hex[:12]
     folder = root / build
@@ -124,9 +130,6 @@ def ingest_documents(input_directory=ROOT, *, sparse=False, root=DATA):
             x, y, r, b = a["box"]
             if not 0 <= x < r or not 0 <= y < b:
                 raise ValueError("Invalid source bounds")
-    versions = {} if sparse else models.versions()
-    if not sparse and models.A not in versions:
-        raise models.Unavailable(f"Missing embedding model {models.A}")
     data.update(build=build, model=None if sparse else models.A, versions=versions, counts={})
     for strategy in STRATEGIES[:3] if sparse else STRATEGIES:
         print("Indexing", strategy, flush=True)
