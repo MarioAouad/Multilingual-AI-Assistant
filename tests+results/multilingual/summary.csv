@@ -1,0 +1,5 @@
+﻿language,turns,coverage_accuracy,reply_language_accuracy,citation_rate,numeric_preservation,gold_page_hit_rate,auto_figure_count,avg_seconds,avg_cost_usd,total_cost_usd
+all,24,1.0,0.9583333333333334,1.0,1.0,0.9523809523809523,9,6.41,0.00163,0.03905
+en,8,1.0,1.0,1.0,1.0,1.0,3,6.65,0.00161,0.01284
+fr,8,1.0,1.0,1.0,1.0,1.0,3,6.07,0.00162,0.01297
+ar,8,1.0,0.875,1.0,1.0,0.8571428571428571,3,6.51,0.00165,0.01323

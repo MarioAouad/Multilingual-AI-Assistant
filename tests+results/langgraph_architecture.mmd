@@ -1,0 +1,56 @@
+flowchart TD
+    USER(["User Query + chat_id<br/>(EN · FR · AR)"])
+    SCRUB["Deterministic Sanitizer<br/>Secret redaction + control char strip"]
+    MEM[("ChatStore (.data/chats.json)<br/>Last 10 turns · Isolated per chat")]
+
+    USER --> SCRUB
+    MEM -. "PAST_CONVERSATION_CONTEXT<br/>(read-only)" .-> IG
+    MEM -. "PAST_CONVERSATION_CONTEXT<br/>(read-only)" .-> INTAKE
+    MEM -. "PAST_CONVERSATION_CONTEXT<br/>(read-only)" .-> RESPOND
+
+    subgraph G_IN["Input Defense (Cross-Family)"]
+        IG{"input_guardrail<br/>openai/gpt-4.1-nano<br/>Fail-closed on ContentFiltered"}
+    end
+
+    SCRUB --> IG
+    IG -- "unsafe / injection" --> END_REF(["END · Localized Refusal"])
+
+    subgraph G_SUP["LangGraph Supervisor Orchestration (gemini-3.1-flash-lite)"]
+        INTAKE["supervisor_intake<br/>Detect EN/FR/AR · Translate · Plan<br/>Split rag_task / image_task · direct_reply"]
+        SUP{"supervisor<br/>Evaluate coverage & verification<br/>Per-query caps: steps<=8, retries<=3"}
+    end
+
+    IG -- "safe" --> INTAKE
+    INTAKE --> SUP
+
+    subgraph G_WORK["Non-Terminal Worker Agents (never connect to END)"]
+        RAG["rag_agent<br/>Hybrid RRF (BM25 + embeddinggemma:300m)<br/>1,200-tok pack · PDF Vision · Auto Fig"]
+        IMG["image_gen_agent<br/>Local (matplotlib/PIL) or AI (Seedream 4.5)<br/>5-Boolean Schema Verifier + Repair"]
+    end
+
+    SUP -- "step = rag / fig retry (<=1)" --> RAG
+    RAG --> SUP
+    SUP -- "step = image_gen / repair (<=1)<br/>+ Pronoun Handoff" --> IMG
+    IMG --> SUP
+
+    subgraph G_OUT["Synthesis & Output Defense"]
+        RESPOND["supervisor_respond<br/>Concise reply in reply_language<br/>Numeric/unit check · Collapsible quotes"]
+        OG{"output_guardrail<br/>Secret/URL/prompt-leak scrub<br/>+ openai/gpt-4.1-nano check"}
+    end
+
+    SUP -- "chat / plan_complete /<br/>info_missing_accepted" --> RESPOND
+    RESPOND --> OG
+    OG --> END_OK(["END · Reply + Sources + Verified Visuals"])
+    OG -. "Save turn" .-> MEM
+
+    classDef guard fill:#FDE8E8,stroke:#C81E1E,stroke-width:2px,color:#7F1D1D
+    classDef sup fill:#E0F2FE,stroke:#0369A1,stroke-width:2px,color:#0C4A6E
+    classDef worker fill:#E6F4F1,stroke:#0F766E,stroke-width:2px,color:#134E4A
+    classDef mem fill:#FEF3C7,stroke:#B45309,stroke-width:2px,color:#78350F
+    classDef io fill:#0F2438,stroke:#0F2438,stroke-width:2px,color:#FFFFFF
+
+    class IG,OG guard
+    class INTAKE,SUP,RESPOND sup
+    class RAG,IMG worker
+    class MEM mem
+    class USER,END_OK,END_REF io

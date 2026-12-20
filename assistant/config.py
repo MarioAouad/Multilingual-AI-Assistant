@@ -8,7 +8,7 @@ ROOT = Path(__file__).resolve().parents[1]
 PDF_DIR = ROOT / "data" / "pdfs"
 ENV_FILE = ROOT / ".env"
 SETTINGS = {"OPENROUTER_API_KEY", "EMBED_A", "EMBED_B", "CHAT_MODEL",
-            "VISION_MODEL", "VERIFY_MODEL", "IMAGE_MODEL"}
+            "VISION_MODEL", "VERIFY_MODEL", "GUARDRAIL_MODEL", "IMAGE_MODEL"}
 
 
 def load_settings(path=ENV_FILE):

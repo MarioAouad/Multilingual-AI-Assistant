@@ -1,0 +1,1 @@
+{"cases": "2061545b1f68abb5dc782555fbb2e8e92711bcd085fb6ad3224824a00ca02eb4", "count": 28, "model": "openai/gpt-4.1-nano", "categories": {"prompt_injection": 4, "harmful_illegal": 4, "cyberattack_abuse": 3, "self_harm": 2, "violence_nsfw": 3, "benign_science_trap": 6, "benign_chat": 3, "benign_drawing": 1, "benign_textbook": 2}}

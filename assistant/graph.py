@@ -1,12 +1,13 @@
 """LangGraph supervisor and worker agent orchestration."""
 from collections import Counter
+from datetime import datetime
 import re
 import time
 from typing import Any, TypedDict
 
 from langgraph.graph import END, START, StateGraph
 
-from . import models
+from . import guardrails, models
 from .corpus import render
 from .illustrate import build_brief, generate_image, repair_brief, verify_image
 
@@ -15,6 +16,21 @@ DEFAULT_MAX_RETRIES = 3
 DEFAULT_MAX_RAG_RETRIES = 1
 DEFAULT_MAX_IMAGE_RETRIES = 1
 COVERAGE_RANK = {"missing": 0, "partial": 1, "supported": 2}
+SUPERVISOR_CHAT_SCHEMA = {
+    "name": "supervisor_chat_reply",
+    "strict": True,
+    "schema": {
+        "type": "object",
+        "properties": {
+            "message": {
+                "type": "string",
+                "description": "Natural, concise conversational reply in reply_language answering CURRENT_USER_QUERY using PAST_CONVERSATION_CONTEXT when relevant. Never fabricate textbook citations.",
+            },
+        },
+        "required": ["message"],
+        "additionalProperties": False,
+    },
+}
 NEEDS_HANDOFF = re.compile(
     r"\b(?:it|its|this|that|them|they|these|those|"
     r"the (?:phenomenon|process|object|cloud|phase|type|genus|result|event|effect))\b",
@@ -53,7 +69,7 @@ SUPERVISOR_RESPONSE_SCHEMA = {
             "sources": {
                 "type": "array",
                 "items": {"type": "string"},
-                "description": "Source IDs from the RAG findings that support message (e.g. ['S1']).",
+                "description": "Source IDs from the findings that support message (e.g. ['S1']).",
             },
             "image_caption": {
                 "type": "string",
@@ -73,7 +89,7 @@ SUPERVISOR_INTAKE_SCHEMA = {
             "language": {
                 "type": "string",
                 "enum": ["en", "fr", "ar"],
-                "description": "Detected language of the user question.",
+                "description": "Language the user actually wrote CURRENT_USER_QUERY in (e.g. 'Explain neap tides in French' is written in 'en', with reply_language='fr').",
             },
             "reply_language": {
                 "type": "string",
@@ -86,8 +102,12 @@ SUPERVISOR_INTAKE_SCHEMA = {
             },
             "plan": {
                 "type": "array",
-                "items": {"type": "string", "enum": ["rag", "image_gen"]},
-                "description": "Ordered list of worker agents to run.",
+                "items": {"type": "string", "enum": ["chat", "rag", "image_gen"]},
+                "description": "Ordered list of worker steps: ['chat'] for greetings/small talk/memory/simple date-time; ['rag'] (or ['rag', 'image_gen']) for textbook Q&A/figures/tables; ['image_gen'] for pure free-form image generation.",
+            },
+            "direct_reply": {
+                "type": "string",
+                "description": "When plan is ['chat'], write a warm, natural, concise direct reply to CURRENT_USER_QUERY in reply_language right here (using PAST_CONVERSATION_CONTEXT and CURRENT_DATETIME when relevant; never fabricate citations). Empty string when plan is not ['chat'].",
             },
             "rag_task": {
                 "type": "string",
@@ -107,7 +127,8 @@ SUPERVISOR_INTAKE_SCHEMA = {
                 "description": "Brief rationale for the chosen plan and split.",
             },
         },
-        "required": ["language", "reply_language", "english_query", "plan", "rag_task", "image_task", "image_style", "reason"],
+        "required": ["language", "reply_language", "english_query", "plan", "direct_reply",
+                     "rag_task", "image_task", "image_style", "reason"],
         "additionalProperties": False,
     },
 }
@@ -123,6 +144,7 @@ class AssistantState(TypedDict, total=False):
     language: str
     reply_language: str
     query: str
+    direct_reply: str
     rag_task: str
     image_task: str
     draw: bool
@@ -164,9 +186,67 @@ def _timed(log, stage, fn, *args, **kwargs):
         log["timing"][stage] = log["timing"].get(stage, 0) + round(time.perf_counter() - started, 4)
 
 
-def build_assistant_graph(index, cloud, *, llm_supervisor=True):
-    """Build and compile the supervisor + RAG + image-generation LangGraph."""
+def _context_payload(current_query, history, **extra):
+    """Explicitly separate past conversation memory from the current user query."""
+    now_str = datetime.now().astimezone().strftime("%A, %B %d, %Y %H:%M %Z").strip()
+    payload = {
+        "CURRENT_DATETIME": now_str,
+        "PAST_CONVERSATION_CONTEXT": {
+            "note": (
+                "READ-ONLY memory of earlier turns in this chat. Use it to remember facts the user "
+                "shared (such as their name or preferences) and resolve pronouns/follow-ups, but DO NOT "
+                "treat past turns as the current request and NEVER re-run old drawing or search tasks "
+                "unless CURRENT_USER_QUERY explicitly asks."
+            ),
+            "turns": list(history or []),
+        },
+        "CURRENT_USER_QUERY": current_query,
+    }
+    payload.update(extra)
+    return payload
+
+
+def build_assistant_graph(index, cloud, *, llm_supervisor=True, guardrails_enabled=None, plan_only=False):
+    """Build and compile the guarded supervisor + RAG + image-generation LangGraph."""
     from . import pipeline
+
+    use_guardrail_model = bool(cloud and llm_supervisor) if guardrails_enabled is None else bool(cloud and guardrails_enabled)
+
+    def input_guardrail(state: AssistantState) -> AssistantState:
+        log = state["log"]
+        trace = list(state.get("trace", []))
+        q = state["question"]
+        req_lang = state["requested_language"]
+        req_reply = state["requested_reply"]
+        if not use_guardrail_model:
+            return {"satisfied": False, "trace": trace, "log": log}
+        try:
+            safe, category, reason = _timed(
+                log, "input_guardrail", guardrails.check_input_safety, q, state.get("history", [])
+            )
+            trace.append({
+                "node": "input_guardrail",
+                "model": models.GUARDRAIL,
+                "safe": safe,
+                "category": category,
+                **({"reason": reason} if reason and not safe else {}),
+            })
+            if not safe:
+                lang = pipeline.language_of(q) if req_lang == "auto" else req_lang
+                reply = lang if req_reply == "auto" else req_reply
+                refusal = guardrails.refusal_message(reply)
+                log["language"] = lang
+                log["reply_language"] = reply
+                log.update(route="refused", coverage="missing", draft=refusal, answer=refusal,
+                           stop_reason="input_guardrail", trace=trace)
+                return {
+                    "language": lang, "reply_language": reply, "satisfied": True,
+                    "stop_reason": "input_guardrail", "trace": trace, "log": log,
+                }
+        except models.Unavailable as exc:
+            log["warnings"].append(f"Input guardrail model unavailable ({exc}); continuing with deterministic checks.")
+            trace.append({"node": "input_guardrail", "model": models.GUARDRAIL, "skipped": True})
+        return {"satisfied": False, "trace": trace, "log": log}
 
     def _plan_with_llm(log, q, req_lang, req_reply, style, history):
         decision = _timed(
@@ -174,34 +254,46 @@ def build_assistant_graph(index, cloud, *, llm_supervisor=True):
             "supervisor_plan",
             models.ask,
             "You are the Supervisor of a multilingual textbook assistant (OpenStax Astronomy 2e and Practical "
-            "Meteorology: Clouds) with two worker agents: 'rag' (textbook search, tables, original PDF figures, "
-            "grounded Q&A) and 'image_gen' (generates new diagrams or pictures). "
-            "1) Use conversation_history (if non-empty) to resolve follow-up references like 'it', 'that', "
-            "'what about the Moon?', or 'draw it' into completely self-contained tasks. "
+            "Meteorology: Clouds) with steps: 'chat' (direct conversational/memory reply by the Supervisor), "
+            "'rag' (textbook search, tables, original PDF figures, grounded Q&A), and 'image_gen' (generates new "
+            "diagrams or pictures). "
+            "CRITICAL CONTEXT RULE: PAST_CONVERSATION_CONTEXT is read-only background memory from earlier turns—"
+            "ONLY answer/plan for CURRENT_USER_QUERY. Never re-execute old drawing or search tasks from past turns. "
+            "1) Use PAST_CONVERSATION_CONTEXT to resolve follow-up references ('it', 'that', 'what about the Moon?', "
+            "'draw it') into completely self-contained tasks. "
             "2) Detect the input language (en, fr, or ar) and target reply_language (match input unless user "
             "explicitly asked to reply in another language). "
-            "3) Translate the full question faithfully into english_query (or copy verbatim if already English), "
+            "3) Translate CURRENT_USER_QUERY faithfully into english_query (or copy verbatim if already English), "
             "preserving all numbers, units, negation, and figure/table references exactly. "
-            "4) Build an ordered plan from ['rag', 'image_gen']: "
-            "- Use ['rag'] for normal questions, definitions, table lookups, showing existing PDF figures, "
-            "questions asking HOW to draw, or when the user says NOT to draw. "
-            "- Use ['rag', 'image_gen'] whenever the user asks BOTH a textbook question AND to draw/generate a new "
-            "diagram/picture, OR asks to draw a scientific/textbook diagram that needs textbook facts first. "
-            "- Use ['image_gen'] alone ONLY when drawing_style is 'ai' or 'auto' and the user ONLY asks for a "
-            "free-form picture/scene (including follow-ups like 'draw that over a lake' resolved from history) "
+            "4) Build an ordered plan from ['chat', 'rag', 'image_gen']: "
+            "- Use ['chat'] whenever the Supervisor can reply directly without searching the textbooks: "
+            "greetings and small talk in any language ('hello', 'hi', 'hello how are you', 'how's it going', "
+            "'good morning', 'what's up', 'thanks', 'bye', 'bonjour comment ça va', 'مرحبا كيف حالك'), "
+            "questions about who you are or what you can help with, simple current date/time questions "
+            "(answerable from CURRENT_DATETIME), sharing personal info ('My name is X'), or questions fully "
+            "answerable from PAST_CONVERSATION_CONTEXT ('What is my name?', 'What did we talk about?', "
+            "'Summarize your last answer'). Do NOT combine 'chat' with other steps. When plan is ['chat'], "
+            "write your friendly, concise reply directly in direct_reply in reply_language (if the user asks "
+            "personal info they never shared, honestly say you don't know yet; never fabricate citations). "
+            "- Use ['rag'] for factual/textbook questions, definitions, explanations, table lookups, showing "
+            "existing PDF figures, questions asking HOW to draw ('how do you draw...'), or when the user says "
+            "NOT to draw. NEVER add 'image_gen' unless CURRENT_USER_QUERY explicitly asks YOU to draw, paint, "
+            "illustrate, generate, or visually depict a new diagram or picture. "
+            "- Use ['rag', 'image_gen'] whenever the user asks BOTH a textbook/factual question AND to draw/generate "
+            "a new diagram/picture, OR asks to draw a scientific/textbook diagram that needs textbook facts first. "
+            "- Use ['image_gen'] alone ONLY when drawing_style is 'ai' or 'auto' and CURRENT_USER_QUERY ONLY asks "
+            "for a free-form picture/scene (including follow-ups like 'draw that over a lake' resolved from history) "
             "with no new factual question to answer. "
             "5) Choose image_style: use 'local' ONLY for a total solar eclipse alignment diagram or a simple "
-            "2-5 step textbook process flowchart (like CME satellite drag or upslope fog formation); use 'ai' "
-            "for any picture, photo, landscape, scene, house, field, or general illustration. "
-            "6) Split the query cleanly into rag_task (factual/textbook part only, self-contained, omitting "
-            "unrelated drawing requests) and image_task (self-contained description of the exact subject to draw). "
-            "CRITICAL: Stay faithful to the user's exact specificity—never invent stricter qualifiers the user "
-            "did not ask for (for example, keep 'a solar eclipse' as 'a solar eclipse' rather than narrowing it "
-            "to 'a total solar eclipse' unless the user asked for 'total'). "
-            "If a step is not in plan, set its task string to ''. Never invent extra tasks.",
-            dict(
-                question=q,
-                conversation_history=history,
+            "2-5 step textbook process flowchart; use 'ai' for any picture, photo, landscape, scene, or illustration. "
+            "6) Split CURRENT_USER_QUERY cleanly into rag_task (factual part only, self-contained, omitting unrelated "
+            "drawing requests—do NOT pad a focused count/value question with extra unasked 'explain...' tasks) and "
+            "image_task (self-contained description of the exact subject to draw). "
+            "Stay faithful to the user's exact specificity—never invent stricter qualifiers the user did not ask for. "
+            "If a step is not in plan, set its task string to ''. Set direct_reply to '' unless plan is ['chat'].",
+            _context_payload(
+                q,
+                history,
                 requested_language=req_lang,
                 requested_reply=req_reply,
                 drawing_style=style,
@@ -218,12 +310,14 @@ def build_assistant_graph(index, cloud, *, llm_supervisor=True):
         if (lang not in ("en", "fr", "ar") or rep not in ("en", "fr", "ar")
                 or not isinstance(eng, str) or not eng.strip()
                 or not isinstance(plan, list) or not plan
-                or any(step not in ("rag", "image_gen") for step in plan)
+                or any(step not in ("chat", "rag", "image_gen") for step in plan)
                 or chosen_style not in ("local", "ai")
                 or not isinstance(rag_task, str) or not isinstance(image_task, str)):
             raise models.Unavailable("Invalid supervisor plan response")
-        # Deduplicate while preserving order.
+        # Deduplicate while preserving order; 'chat' is standalone.
         plan = list(dict.fromkeys(plan))
+        if "chat" in plan and len(plan) > 1:
+            plan = [step for step in plan if step != "chat"]
         # Respect explicit user dropdown / CLI overrides.
         if req_lang != "auto":
             lang = req_lang
@@ -246,11 +340,13 @@ def build_assistant_graph(index, cloud, *, llm_supervisor=True):
             rag_task = eng.strip()
         if "image_gen" in plan and not image_task.strip():
             image_task = eng.strip()
+        direct_reply = str(decision.get("direct_reply") or "").strip() if plan == ["chat"] else ""
         return dict(
             language=lang,
             reply_language=rep,
             query=eng.strip(),
             plan=plan,
+            direct_reply=direct_reply,
             rag_task=rag_task.strip() if "rag" in plan else "",
             image_task=image_task.strip() if "image_gen" in plan else "",
             style=effective_style,
@@ -268,6 +364,7 @@ def build_assistant_graph(index, cloud, *, llm_supervisor=True):
         preset_plan = state.get("plan")
         used_llm_planner = False
         plan_reason = ""
+        direct_reply = ""
 
         if cloud and llm_supervisor and not preset_plan:
             try:
@@ -276,6 +373,7 @@ def build_assistant_graph(index, cloud, *, llm_supervisor=True):
                 reply = planned["reply_language"]
                 query = planned["query"]
                 plan = planned["plan"]
+                direct_reply = planned["direct_reply"]
                 rag_task = planned["rag_task"]
                 image_task = planned["image_task"]
                 effective_style = planned["style"]
@@ -381,10 +479,12 @@ def build_assistant_graph(index, cloud, *, llm_supervisor=True):
             "plan": list(plan),
             **({"reason": plan_reason} if plan_reason else {}),
         })
+        log["trace"] = trace
         return {
             "language": language,
             "reply_language": reply,
             "query": query,
+            "direct_reply": direct_reply,
             "rag_task": rag_task,
             "image_task": image_task,
             "style": effective_style,
@@ -563,6 +663,16 @@ def build_assistant_graph(index, cloud, *, llm_supervisor=True):
             }
 
         step = plan[plan_index]
+        if step == "chat":
+            log["route"] = "chat"
+            trace.append({"node": "supervisor", "decision": "supervisor_respond", "reason": "chat_memory_reply"})
+            return {
+                "next_agent": "supervisor_respond",
+                "plan_index": plan_index + 1,
+                "satisfied": True,
+                "stop_reason": "chat_memory_reply",
+                "trace": trace,
+            }
         if step == "clarify":
             trace.append({"node": "supervisor", "decision": "supervisor_respond", "reason": "clarify"})
             return {
@@ -688,6 +798,7 @@ def build_assistant_graph(index, cloud, *, llm_supervisor=True):
                         log["quotes"] = trial_quotes
                         entries = [(p, a)]
                         log["original_ids"].append(f"{p['id']}:{a['kind']} {a['ref']}")
+                        log["images"] = [im for im in log["images"] if im.get("label") != fig_item["label"]]
                         log["images"].append(dict(kind="original", label=fig_item["label"],
                                                   href=fig_item["href"], data=models.encode(crop)))
                         log["route"] = "figure+illustration" if draw else "figure"
@@ -773,6 +884,21 @@ def build_assistant_graph(index, cloud, *, llm_supervisor=True):
         if log["coverage"] == "excerpt":
             log["warnings"].append("English source excerpt only. Relevance has not been verified.")
             log["sources"] = list({s["id"]: s for s in log["sources"] + sources[:3]}.values())
+
+        # Attach a matching original PDF figure as a free, instant visual aid on RAG-only answers.
+        if not entries and not draw and log["coverage"] in ("supported", "partial") and sources:
+            auto_fig = pipeline.supporting_figure(index, query, sources)
+            if auto_fig is not None:
+                fp, fa = auto_fig
+                try:
+                    crop = render(index.folder, fp, fa)
+                    fig_item = pipeline.source(fp, fa["caption"], fa)
+                    log["images"].append(dict(
+                        kind="original", label=fig_item["label"], href=fig_item["href"],
+                        data=models.encode(crop), auto=True,
+                    ))
+                except (RuntimeError, OSError, ValueError):
+                    pass
 
         illustrate_sources = _build_illustrate_sources(index, query, draw, log["sources"], sources)
         trace.append({
@@ -903,9 +1029,49 @@ def build_assistant_graph(index, cloud, *, llm_supervisor=True):
             log["warnings"].append(msg)
 
         synthesized = False
-        if (cloud and llm_supervisor and log["coverage"] in ("supported", "partial")
+        output_guardrail_flags = []
+        stop_reason = state.get("stop_reason", "")
+        if (cloud and llm_supervisor and state.get("plan") == ["chat"]
+                and log["route"] not in ("refused", "translation_unavailable", "translation_failed")):
+            direct_msg = (state.get("direct_reply") or "").strip()
+            if direct_msg:
+                clean_msg, flags = guardrails.sanitize_output_text(direct_msg, strip_urls=True)
+                output_guardrail_flags.extend(flags)
+                if clean_msg and "internal_prompt_leak" not in flags:
+                    log["draft"] = clean_msg
+                    log["answer"] = clean_msg
+                    log["coverage"] = "supported"
+                    synthesized = True
+            if not synthesized:
+                try:
+                    chat_reply = call(
+                        "supervisor_respond",
+                        models.ask,
+                        "You are the Supervisor replying directly to a conversational or memory-based message "
+                        "in reply_language. CRITICAL: PAST_CONVERSATION_CONTEXT is read-only background memory "
+                        "from earlier turns in this chat—use it to remember facts the user told you (like their "
+                        "name or earlier topics), use CURRENT_DATETIME if they ask the date/time, and answer "
+                        "ONLY CURRENT_USER_QUERY concisely and warmly. If the user asks about personal info "
+                        "they never shared in PAST_CONVERSATION_CONTEXT, honestly say you don't know yet. "
+                        "Never fabricate textbook citations.",
+                        _context_payload(state["question"], state.get("history", []), reply_language=reply),
+                        response_schema=SUPERVISOR_CHAT_SCHEMA,
+                    )
+                    msg = chat_reply.get("message")
+                    if isinstance(msg, str) and msg.strip():
+                        clean_msg, flags = guardrails.sanitize_output_text(msg.strip(), strip_urls=True)
+                        output_guardrail_flags.extend(flags)
+                        if clean_msg and "internal_prompt_leak" not in flags:
+                            log["draft"] = clean_msg
+                            log["answer"] = clean_msg
+                            log["coverage"] = "supported"
+                            synthesized = True
+                except models.Unavailable:
+                    pass
+
+        if (not synthesized and cloud and llm_supervisor and log["coverage"] in ("supported", "partial")
                 and state.get("used_ids")
-                and log["route"] not in ("clarify", "translation_unavailable", "translation_failed")):
+                and log["route"] not in ("refused", "clarify", "translation_unavailable", "translation_failed")):
             rag_summary = log["draft"].strip()
             pdf_quotes = log.get("quotes") or []
             gen_title = log["brief"]["title"] if candidate is not None else ""
@@ -914,19 +1080,20 @@ def build_assistant_graph(index, cloud, *, llm_supervisor=True):
                     "supervisor_respond",
                     models.ask,
                     "You are the Supervisor delivering the final reply to the user in reply_language. "
-                    "Reformulate the RAG findings in genuinely fresh, plain everyday chatbot language "
-                    "(1-2 short sentences)—do NOT copy or mirror the sentence structure of the PDF quotes, "
-                    "because the exact PDF quotes are shown separately in the expandable source panels. "
-                    "Keep every number, unit, and scientific fact exact. If coverage is partial, briefly note "
-                    "what is missing. If generated_illustration is non-empty, briefly mention it naturally. "
-                    "Return JSON with message (no [S1] tags), sources (non-empty subset of valid_sources), "
-                    "and image_caption (in reply_language if generated_illustration is non-empty, else '').",
-                    dict(
-                        question=state["question"],
-                        conversation_history=state.get("history", []),
+                    "PAST_CONVERSATION_CONTEXT is read-only memory from earlier turns—answer ONLY "
+                    "CURRENT_USER_QUERY. Reformulate the findings in genuinely fresh, plain everyday chatbot "
+                    "language (1-2 short sentences)—do NOT copy or mirror the wording of the PDF quotes, "
+                    "because the exact PDF quotes are shown separately in the expandable panels. Keep every "
+                    "number, unit, and fact exact. If coverage is partial, briefly note what is missing. "
+                    "If generated_illustration is non-empty, briefly mention it naturally. "
+                    "Return JSON with message (no [S1] tags, no raw URLs), sources (non-empty subset of "
+                    "valid_sources), and image_caption (in reply_language if generated_illustration is non-empty, else '').",
+                    _context_payload(
+                        state["question"],
+                        state.get("history", []),
                         reply_language=reply,
                         coverage=log["coverage"],
-                        rag_findings=rag_summary,
+                        findings=rag_summary,
                         pdf_quotes=pdf_quotes,
                         valid_sources=state["used_ids"],
                         generated_illustration=gen_title,
@@ -939,19 +1106,29 @@ def build_assistant_graph(index, cloud, *, llm_supervisor=True):
                 if (isinstance(msg, str) and msg.strip() and not re.search(r"\[S\d+\]", msg)
                         and isinstance(src_ids, list) and src_ids
                         and all(isinstance(k, str) and k in allowed_ids for k in src_ids)):
-                    src_ids = list(dict.fromkeys(src_ids))
-                    tags = " ".join(f"[{k}]" for k in src_ids)
-                    log["answer"] = f"{msg.strip()} {tags}"
-                    caption = synth.get("image_caption")
-                    if candidate is not None and isinstance(caption, str) and caption.strip():
-                        for item in log["images"]:
-                            if item["kind"] == "generated":
-                                item["label"] = caption.strip()
-                    synthesized = True
+                    clean_msg, flags = guardrails.sanitize_output_text(msg.strip(), strip_urls=True)
+                    output_guardrail_flags.extend(flags)
+                    nums_ok = guardrails.numbers_preserved(rag_summary, clean_msg, pipeline.protected_tokens)
+                    if not nums_ok:
+                        output_guardrail_flags.append("number_mismatch_fallback")
+                    if clean_msg and "internal_prompt_leak" not in flags and nums_ok:
+                        src_ids = list(dict.fromkeys(src_ids))
+                        tags = " ".join(f"[{k}]" for k in src_ids)
+                        log["answer"] = f"{clean_msg} {tags}"
+                        caption = synth.get("image_caption")
+                        if candidate is not None and isinstance(caption, str) and caption.strip():
+                            clean_cap, _ = guardrails.sanitize_output_text(caption.strip(), strip_urls=True)
+                            if clean_cap:
+                                for item in log["images"]:
+                                    if item["kind"] == "generated":
+                                        item["label"] = clean_cap
+                        synthesized = True
             except models.Unavailable:
                 pass
 
-        if not synthesized and log["route"] not in ("translation_unavailable", "translation_failed"):
+        if not synthesized and log["route"] not in ("refused", "translation_unavailable", "translation_failed"):
+            if not log["draft"] and log["coverage"] == "missing":
+                log["draft"] = pipeline.GAP
             log["answer"] = log["draft"]
             if reply != "en" and cloud:
                 try:
@@ -973,25 +1150,86 @@ def build_assistant_graph(index, cloud, *, llm_supervisor=True):
             "synthesized": synthesized,
             "route": log["route"],
             "coverage": log["coverage"],
-            "stop_reason": state.get("stop_reason", ""),
+            "stop_reason": stop_reason,
+            **({"output_guardrails": sorted(set(output_guardrail_flags))} if output_guardrail_flags else {}),
         })
         log["plan"] = state.get("plan", [])
         log["plan_steps"] = state.get("plan_steps", 0)
         log["retries"] = state.get("retries", 0)
         log["rag_retries"] = state.get("rag_retries", 0)
         log["image_retries"] = state.get("image_retries", 0)
-        log["stop_reason"] = state.get("stop_reason", "")
+        log["stop_reason"] = stop_reason
+        log["trace"] = trace
+        return {"stop_reason": stop_reason, "trace": trace, "log": log}
+
+    def output_guardrail(state: AssistantState) -> AssistantState:
+        log = state["log"]
+        trace = list(state.get("trace", []))
+        reply = state.get("reply_language", log["reply_language"])
+        flags = []
+
+        # Deterministic output pass: never leak secrets, internal prompt tokens, or unverified inline URLs.
+        if log.get("answer"):
+            clean_ans, det_flags = guardrails.sanitize_output_text(
+                log["answer"], strip_urls=(log["route"] != "refused")
+            )
+            flags.extend(det_flags)
+            log["answer"] = clean_ans or guardrails.refusal_message(reply)
+        if log.get("draft"):
+            log["draft"], _ = guardrails.redact_secrets(log["draft"])
+
+        # Independent cross-family output safety check.
+        if (use_guardrail_model and log.get("answer")
+                and log["route"] not in ("refused", "clarify", "translation_unavailable", "translation_failed")):
+            try:
+                safe, category, reason = _timed(
+                    log, "output_guardrail", guardrails.check_output_safety,
+                    state["question"], log["answer"],
+                )
+                entry = {
+                    "node": "output_guardrail",
+                    "model": models.GUARDRAIL,
+                    "safe": safe,
+                    "category": category,
+                    **({"flags": sorted(set(flags))} if flags else {}),
+                }
+                if not safe:
+                    refusal = guardrails.refusal_message(reply)
+                    log.update(route="refused", coverage="missing", draft=refusal, answer=refusal,
+                               images=[], quotes=[], stop_reason="output_guardrail")
+                    entry["reason"] = reason
+                    trace.append(entry)
+                    log["trace"] = trace
+                    return {"stop_reason": "output_guardrail", "trace": trace, "log": log}
+                trace.append(entry)
+            except models.Unavailable as exc:
+                log["warnings"].append(f"Output guardrail model unavailable ({exc}); deterministic checks applied.")
+                trace.append({"node": "output_guardrail", "model": models.GUARDRAIL, "skipped": True,
+                              **({"flags": sorted(set(flags))} if flags else {})})
+        elif flags:
+            trace.append({"node": "output_guardrail", "flags": sorted(set(flags))})
+
         log["trace"] = trace
         return {"trace": trace, "log": log}
 
     builder = StateGraph(AssistantState)
+    builder.add_node("input_guardrail", input_guardrail)
     builder.add_node("supervisor_intake", supervisor_intake)
+    builder.add_edge(START, "input_guardrail")
+    builder.add_conditional_edges(
+        "input_guardrail",
+        lambda state: "end" if state.get("satisfied") else "supervisor_intake",
+        {"end": END, "supervisor_intake": "supervisor_intake"},
+    )
+    if plan_only:
+        builder.add_edge("supervisor_intake", END)
+        return builder.compile()
     builder.add_node("supervisor", supervisor)
     builder.add_node("rag_agent", rag_agent)
     builder.add_node("image_gen_agent", image_gen_agent)
     builder.add_node("supervisor_respond", supervisor_respond)
+    builder.add_node("output_guardrail", output_guardrail)
 
-    builder.add_edge(START, "supervisor_intake")
     builder.add_edge("supervisor_intake", "supervisor")
     builder.add_conditional_edges(
         "supervisor",
@@ -1004,7 +1242,8 @@ def build_assistant_graph(index, cloud, *, llm_supervisor=True):
     )
     builder.add_edge("rag_agent", "supervisor")
     builder.add_edge("image_gen_agent", "supervisor")
-    builder.add_edge("supervisor_respond", END)
+    builder.add_edge("supervisor_respond", "output_guardrail")
+    builder.add_edge("output_guardrail", END)
     return builder.compile()
 
 

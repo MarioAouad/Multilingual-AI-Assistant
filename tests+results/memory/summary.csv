@@ -1,0 +1,7 @@
+﻿id,category,turns,passed,total_seconds,total_cost_usd,description
+mem01,personal_recall_en,2,True,6.16,0.00144,Recall user name and favorite planet within the same chat (no RAG).
+mem02,cross_chat_isolation,1,True,3.39,0.0007,Fresh separate chat must NOT leak facts from another chat.
+mem03,personal_recall_fr,2,True,6.36,0.00141,French personal memory recall within the same chat.
+mem04,rag_pronoun_followup,2,False,14.44,0.00425,Follow-up question resolves pronoun using prior RAG turn and retrieves exact speed.
+mem05,no_redraw_bleed,1,True,6.21,0.00163,Factual follow-up after a drawing turn must stay RAG-only and not re-run image_gen.
+mem06,per_query_cap_reset,3,False,19.13,0.00495,"Multi-turn chat exceeds max_plan_steps=2 cumulatively, proving caps reset per query."

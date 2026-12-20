@@ -17,6 +17,7 @@ load_settings()
 CHAT = os.getenv("CHAT_MODEL", "google/gemini-3.1-flash-lite")
 VISION = os.getenv("VISION_MODEL", CHAT)
 VERIFIER = os.getenv("VERIFY_MODEL", VISION)
+GUARDRAIL = os.getenv("GUARDRAIL_MODEL", "openai/gpt-4.1-nano")
 IMAGE = os.getenv("IMAGE_MODEL", "bytedance-seed/seedream-4.5")
 USAGE = ContextVar("usage", default=None)
 A = os.getenv("EMBED_A", "qwen3-embedding:0.6b")
@@ -25,6 +26,11 @@ URL = "http://127.0.0.1:11434/api/"
 
 
 class Unavailable(RuntimeError):
+    pass
+
+
+class ContentFiltered(Unavailable):
+    """Raised when an upstream provider safety filter refuses to generate a response."""
     pass
 
 
@@ -89,8 +95,17 @@ def ask(task, data, image=None, model=None, *, response_schema=None):
         body["response_format"] = {"type": "json_schema", "json_schema": response_schema}
         body["provider"] = {"require_parameters": True}
     reply = cloud("chat/completions", body)
+    choice = (reply.get("choices") or [{}])[0]
+    msg = choice.get("message") or {}
+    refusal = msg.get("refusal")
+    finish = choice.get("finish_reason") or ""
+    if refusal or finish == "content_filter":
+        raise ContentFiltered(str(refusal or "Upstream safety filter refused request."))
+    raw_content = msg.get("content")
+    if raw_content is None or not str(raw_content).strip():
+        raise ContentFiltered("Model returned empty content.")
     try:
-        text = reply["choices"][0]["message"]["content"].strip()
+        text = str(raw_content).strip()
         if text.startswith("```"):
             text = text.split("\n", 1)[1].rsplit("```", 1)[0].strip()
         result = json.loads(text)

@@ -1,0 +1,181 @@
+﻿book,kind,reference,printed_page,pdf_page,box,bounds_ok,render_status,width,height,caption,rows,rows_in_page_text,cells
+clouds,Figure,6.1,160,2,"[43, 66, 278, 222]",True,ok,587,390,"Figure 6.1 Unsaturated air parcel “A” can become saturated by the addition of moisture, or by cooling. The curved line is the saturation vapor pressure from the Water Vapor chapter.",0,,
+clouds,Figure,6.2,160,2,"[43, 539, 278, 693]",True,ok,587,384,"Figure 6.2 Mixing of two unsaturated air parcels B and C, which occurs along a straight line (dashed), can cause a saturated mixture X.",0,,
+clouds,Figure,6.3,161,3,"[333, 604, 571, 710]",True,ok,594,265,Figure 6.3 Cloud identification: cumuliform. These are lumpy clouds caused by convection (updrafts) from the surface.,0,,
+clouds,Figure,6.4,162,4,"[43, 66, 278, 248]",True,ok,587,455,Figure 6.4 Characteristic sounding for cumulus humilis and altocumulus castellanus clouds. Solid thick orange line is temperature; dashed blue line is dew point; LCL = lifting condensation lev-,0,,
+clouds,Figure,6.5,163,5,"[333, 66, 571, 218]",True,ok,594,380,Figure 6.5 Cloud identification: stratiform. Layered clouds caused by nearly horizontal advection of moisture by winds. “Mix” indicates a mixture of liquid and solid water particles. Heights “z”,0,,
+clouds,Table,6-1,163,5,"[339.0070315789473, 390.0138, 567.6133052631579, 654.2468]",True,ok,571,659,"Table 6-1. Heights (z) and pressures (P) of clouds and the tropopause. Tropopause values are average typical values, while cloud heights (z) are as defined by the WMO. Pressures are estimated from the heights. sfc. = Earth’s surface.",14,True,"Table 6-1. Heights (z) and pressures (P) of clouds and the tropopause. Tropopause values are average typical values, while cloud heights (z) are as defined by the WMO. Pressures are estimated from the heights. sfc. = Earth’s surface. |  |  | 
+Region: | Polar | Midlatitude | Tropical
+Tropopause: |  |  | 
+z (km) | 8 | 11 | 18
+P (kPa) | 35 | 22 | 8
+High Clouds: |  |  | 
+z (km) | 3 - 8 | 5 - 13 | 6 - 18
+P (kPa) | 70 - 35 | 54 - 16 | 47 - 8
+Middle Clouds: |  |  | 
+z (km) | 2 - 4 | 2 - 7 | 2 - 8
+P (kPa) | 80 - 61 | 80 - 41 | 80 - 35
+Low Clouds: |  |  | 
+z (km) | sfc. - 2 | sfc. - 2 | sfc. - 2
+P (kPa) | P - 80 sfc | P - 80 sfc | P - 80 sfc"
+clouds,Figure,6.6,164,6,"[43, 544, 284, 716]",True,ok,602,430,Figure 6.6 T (°C),0,,
+clouds,Figure,6.7,165,7,"[333, 66, 571, 224]",True,ok,594,395,"Figure 6.7 x Some clouds caused by mountains, during strong winds.",0,,
+clouds,Figure,6.8,166,8,"[43, 66, 278, 227]",True,ok,587,402,Figure 6.8 Other clouds.,0,,
+clouds,Figure,6.9,167,9,"[350, 606, 571, 717]",True,ok,552,277,"Figure 6.9 x Illustration of organized boundary-layer clouds, such as could be seen in a satellite image over an ocean. Grey = clouds.",0,,
+clouds,Table,6-3,168,10,"[297.60428333333334, 239.73199999999997, 526.2105666666666, 752.2617]",True,ok,570,1280,Table 6-3. WMO cloud species. (Ab. = abbreviation),17,True,"Table 6-3. WMO cloud species. (Ab. = abbreviation) |  | 
+Specie | Ab | Description
+calvus | cal | the top of a deep Cb that is starting to become fuzzy, but no cirrus (ice) anvil yet
+capillatus | cap | Cb having well defined streaky cirrus (ice) anvil
+castellanus | cas | small turrets looking like a crenellated castle. Turret height > diameter. Can apply to Ci, Cc, Ac, Sc.
+congestus | con | very deep Cu filling most of troposphere, but still having crisp cauliflower top (i.e., no ice anvil). Often called Towering Cu (TCU).
+fibratus | fib | nearly straight filaments of Ci or Cs.
+floccus | flo | small tufts (lumps) of clouds, often with virga (evaporating precip.) falling from each tuft. Applies to Ci, Cc, Ac, Sc.
+fractus | fra | shredded, ragged, irregular, torn by winds. Can apply to Cu and St.
+humilis | hum | Cu of small vertical extent. Small flat lumps.
+lenticularis | len | having lens or almond cross section. Called mountain wave clouds. Applies to Cc, Ac, Sc.
+mediocris | med | medium size Cu
+nebulosus | neb | Cs or St with veil or layer showing no distinct details
+spissatus | spi | thick Ci that looks grey.
+stratiformis | str | spreading out into sheets or horizontal layers. Applies to Cc, Ac, Sc.
+uncinus | unc | hook or comma shaped Ci
+volutus | vol | low horizontal tube-shaped roll cloud caused by a soliton wave or undular bore. For Ac, Sc."
+clouds,Table,6-2,168,10,"[45.3209076923077, 490.3761, 273.92718461538465, 743.2185]",True,ok,570,632,Table 6-2. Cloud genera.,12,True,"Table 6-2. Cloud genera. |  |  | 
+Genus | Abbreviation | WMO Symbol | USA Symbol
+cirrus | Ci |  | 
+cirrostratus | Cs |  | 
+cirrocumulus | Cc |  | 
+altostratus | As |  | 
+altocumulus | Ac |  | 
+nimbostratus | Ns |  | 
+stratus | St |  | 
+stratocumulus | Sc |  | 
+cumulus | Cu |  | 
+cumulonimbus | Cb |  | "
+clouds,Table,6-5,169,11,"[337.5728111111111, 71.11620000000005, 566.5124277777777, 477.25]",True,ok,572,1015,Table 6-5. (continuation),12,True,"Table 6-5. (continuation) |  | 
+asperitas | asp | well defined chaotic waves on the underside of Ac or Sc.
+cauda | cau | tail cloud at low altitude from a precipitation region toward (& attached to) a Cb wall cloud.
+cavum | cav | a large circular or linear hole in a Cc or Ac layer, caused by ice-nuclei seeding of supercooled cloud drops
+fluctus | flu | Kelvin-Helmholtz curls or breaking wave clouds with Ci, Ac, Sc, St, Cu.
+flumen | flm | inflow cloud bands at height of Cb base. Can look like a beaver tail.
+incus | inc | the upper portion of a Cb, spread out into an (ice) anvil with smooth, fibrous or striated appearance.
+mamma | mam | hanging protuberances like udders on the underside of Ci, Cc, Ac, As, Sc, and Cb anvil clouds.
+murus | mur | wall cloud. An isolated lowering of a Cb cloud base.
+praecipitatio | pra | precipitation falling from a cloud and reaching the ground. Mother clouds can be As, Ns, Sc, St, Cu, Cb.
+tuba | tub | a cloud column or tornado funnel cloud protruding from a cloud base, and indicating an intense vortex. Usually attached to Cb, but sometimes to Cu.
+virga | vir | visible precipitation trails that evaporate before reaching the ground. They can hang from Cc, Ac, As, Cu, Ns, Sc, Cu, or Cb clouds."
+clouds,Table,6-4,169,11,"[85.28933125, 203.7319, 314.39559375, 585.0577000000001]",True,ok,571,952,Table 6-4. WMO cloud varieties. Ab. = Abbreviation.,11,True,"Table 6-4. WMO cloud varieties. Ab. = Abbreviation. |  | 
+Variety | Ab. | Description
+duplicatus | du | superimposed cloud patches at slightly different levels. Applies to Ci, Cs, Ac, As, Sc.
+intortus | in | Ci with tangled, woven, or irregularly curved filaments
+lacunosus | la | honeycomb, chessboard, or regular arrangement of clouds and holes. Applies to Cc, Ac, and Sc.
+opacus | op | too thick for the sun or moon to shine through the cloud layer or patch. Applies to Ac, As, Sc, St.
+perlucidus | pe | a layer of clouds with small holes between elements. Applies to Ac, Sc.
+radiatus | ra | very long parallel bands of clouds that, due to perspective, appear to converge at a point on the horizon. Applies to Ci, Ac, As, Sc, and Cu.
+translucidus | tr | layer or patch of clouds through which sun or moon is somewhat visible. Applies to Ac, As, Sc, St.
+undulatus | un | cloud layers or patches showing waves or undulations. Applies to Cc, Cs, Ac, As, Sc, St.
+vertebratus | ve | Ci streaks arranged like a skeleton with vertebrae and ribs, or fish bones."
+clouds,Table,6-6,169,11,"[337.5728111111111, 531.75, 566.5124277777777, 726.8719]",True,ok,572,487,"Table 6-6. WMO accessory clouds, and the mother clouds to which they are attached. (Ab.=abbreviation.)",5,True,"Table 6-6. WMO accessory clouds, and the mother clouds to which they are attached. (Ab.=abbreviation.) |  | 
+Name | Ab. | Description
+pannus | pan | ragged shreds, sometimes in a continuous layer, below a mother cloud and sometimes attached to it. Mother clouds can be As, Ns, Cu, Cb.
+pileus | pil | a smooth thin cap, hood, or scarf above, or attached to, the top of rapidly rising cumulus towers. Very transient, because the mother cloud quickly rises through and engulfs it. Mother clouds are Cu con or Cb.
+velum | vel | a thin cloud veil or sheet of large horizontal extent above or attached to Cu or Cb, which often penetrate it."
+clouds,Table,6-5,169,11,"[85.28933125, 615.5577000000001, 314.39559375, 749.6117]",True,ok,571,335,"Table 6-5. WMO cloud supplementary features, and the mother clouds to which they are attached.",3,True,"Table 6-5. WMO cloud supplementary features, and the mother clouds to which they are attached. |  | 
+Feature | Ab. | Description
+arcus | arc | a dense horizontal roll cloud with tattered bottom edges, close to the ground, along and above the leading edge of Cb outflow gust-fronts. Usually attached to the Cb, but can separate from it as the gust front spreads. Often has an arch shape when viewed from above or below."
+clouds,Figure,6.10,170,12,"[291, 564, 532, 727]",True,ok,602,407,Figure 6.10 Lognormal distribution of cloud sizes.,0,,
+clouds,Table,6-7,170,12,"[45.32091333333334, 71.11609999999996, 273.9605066666667, 377.4711]",True,ok,570,765,Table 6-7. Sky cover. Oktas= eighths of sky covered.,13,True,"Table 6-7. Sky cover. Oktas= eighths of sky covered. |  |  |  | 
+Sky Cover (oktas) | Symbol | Name | Abbr. | Sky Cover (tenths)
+0 |  | Sky Clear | SKC | 0
+1 |  | Few* Clouds | FEW* | 1
+2 |  |  |  | 2 to 3
+3 |  | Scattered | SCT | 4
+4 |  |  |  | 5
+5 |  | Broken | BKN | 6
+6 |  |  |  | 7 to 8
+7 |  |  |  | 9
+8 |  | Overcast | OVC | 10
+(9) |  | Sky Obscured | ** | unknown
+(/) |  | Not Measured |  | unknown"
+clouds,Figure,6.11,171,13,"[333, 297, 571, 428]",True,ok,594,327,Figure 6.11 (a) A straight line has fractal dimension D = 1. (b) A wiggly line has fractal dimension 1 < D < 2. (c) The zero-set of the wiggly line is a set of points with dimension 0 < D < 1.,0,,
+clouds,Figure,6.12,172,14,"[42, 66, 277, 312]",True,ok,587,615,"Figure 6.12 Cloud shadow overlaid with small tiles. The number of tiles M per side of domain is: (a) 8, (b) 10, (c) 12, (d) 14.",0,,
+clouds,Figure,6.13,175,17,"[333, 66, 571, 229]",True,ok,594,407,"Figure 6.13 Stable-boundary-layer evolution at night leading to radiation fog onset, where T is near-surface air temperature, T is origis do nal dew-point temperature, and T is the original temperature.",0,,
+clouds,Figure,6.14,176,18,"[43, 66, 278, 220]",True,ok,587,385,Figure 6.14 (a) Stratified fog that is more dense and colder at ground. (b),0,,
+clouds,Figure,6.15,177,19,"[333, 66, 571, 216]",True,ok,594,375,"Figure 6.15 (a) Heating during the day can modify the fog of Fig. 6.14b, causing the base to lift and the remaining elevated fog to be less dense (b) If solar heating is insufficient to totally dissipate the",0,,
+astro,Figure,4.1,99,1,"[0, 0, 612, 246.51]",True,ok,1530,616,"Figure 4.1 Southern Summer. As captured with a fish-eye lens aboard the Atlantis Space Shuttle on December 9, 1993, Earth hangs above the Hubble Space Telescope as it is repaired. The reddish continent is Australia, its size and shape distorted by the special lens.",0,,
+astro,Figure,4.2,101,3,"[193.2, 57.60000000000002, 418.79999999999995, 239.51999999999998]",True,ok,563,453,"Figure 4.2 Latitude and Longitude of Washington, DC. We use latitude and longitude to find cities like Washington, DC, on a globe. Latitude is the number of degrees north or south of the equator, and longitude is the number of degrees east or west of the Prime Meridian. Washington, DC’s coordinates are 38° N and 77° W.",0,,
+astro,Figure,4.3,101,3,"[72.0, 365.124, 540.0, 560.484]",True,ok,1170,488,"Figure 4.3 Royal Observatory in Greenwich, England. At the internationally agreed-upon zero point of longitude at the Royal Observatory Greenwich, tourists can stand and straddle the exact line where longitude “begins.”(credit left: modification of work by “pdbreen”/Flickr; credit right: modification of work by Ben Sutherland)",0,,
+astro,Figure,4.4,103,5,"[130.56, 57.60000000000002, 481.44, 291.36]",True,ok,876,583,"Figure 4.4 Foucault’s Pendulum. As Earth turns, the plane of oscillation of the Foucault pendulum shifts gradually so that as time passes, more and more of the targets in the circle at the edge of the wooden platform are knocked over in sequence. (credit: Manuel M. Vicente)",0,,
+astro,Figure,4.5,104,6,"[72.0, 90.89999999999998, 540.0, 295.86]",True,ok,1170,511,"Figure 4.5 Seasons. We see Earth at different seasons as it circles the Sun. In June, the Northern Hemisphere “leans into” the Sun, and those in the North experience summer and have longer days. In December, during winter in the Northern Hemisphere, the Southern Hemisphere “leans into” the Sun and is illuminated more directly. In spring and autumn, the two hemispheres receive more 1 equal shares of sunlight.",0,,
+astro,Figure,4.6,104,6,"[130.56, 444.546, 481.44, 625.506]",True,ok,876,451,"Figure 4.6 The Sun’s Rays in Summer and Winter. (a) In summer, the Sun appears high in the sky and its rays hit Earth more directly, spreading out less. (b) In winter, the Sun is low in the sky and its rays spread out over a much wider area, becoming less effective at heating the ground.",0,,
+astro,Figure,4.7,105,7,"[72.0, 57.60000000000002, 540.0, 264.0]",True,ok,1170,515,"Figure 4.7 The Sun’s Path in the Sky for Different Seasons. On June 21, the Sun rises north of east and sets north of west. For observers in the Northern Hemisphere of Earth, the Sun spends about 15 hours above the horizon in the United States, meaning more hours of daylight. On December 21, the Sun rises south of east and sets south of west. It spends 9 hours above the horizon in the United States, which means fewer hours of daylight and more hours of night in northern lands (and a strong need for people to hold celebrations to cheer themselves up). On March 21 and September 21, the Sun spends equal amounts of time above and below",0,,
+astro,Figure,4.8,106,8,"[174.24, 90.89999999999998, 437.76, 249.77999999999997]",True,ok,658,396,"Figure 4.8 Earth on June 21. This is the date of the summer solstice in the Northern Hemisphere. Note that as Earth turns on its axis (the line connecting the North and South Poles), the North Pole is in constant sunlight while the South Pole is veiled in 24 hours of darkness. The Sun is at the zenith for observers on the Tropic of Cancer.",0,,
+astro,Figure,4.9,106,8,"[174.24, 495.98400000000004, 437.76, 654.864]",True,ok,658,397,Figure 4.9 Earth on December 21. This is the date of the winter solstice in the Northern Hemisphere. Now the North Pole is in darkness for 24 hours and the South Pole is illuminated. The Sun is at the zenith for observers on the Tropic of Capricorn and thus is low in the sky for the residents of the Northern Hemisphere.,0,,
+astro,Figure,4.10,110,12,"[72.0, 57.60000000000002, 540.0, 176.64]",True,ok,1170,296,"Figure 4.10 Difference Between a Sidereal Day and a Solar Day. This is a top view, looking down as Earth orbits the Sun. Because Earth moves around the Sun (roughly 1° per day), after one complete rotation of Earth relative to the stars, we do not see the Sun in the same position.",0,,
+astro,Figure,4.11,112,14,"[130.56, 265.5, 481.44, 451.74]",True,ok,876,465,"Figure 4.11 Where the Date Changes. The International Date Line is an arbitrarily drawn line on Earth where the date changes. So that neighbors do not have different days, the line is located where Earth’s surface is mostly water.",0,,
+astro,Figure,4.12,113,15,"[130.56, 312.29999999999995, 481.44, 499.02]",True,ok,876,466,Figure 4.12 Stonehenge. The ancient monument known as Stonehenge was used to keep track of the motions of the Sun and Moon. (credit: modification of work by Adriano Aurelio Araujo),0,,
+astro,Figure,4.13,114,16,"[189.12, 57.60000000000002, 422.88, 213.60000000000002]",True,ok,584,389,"Figure 4.13 El Caracol. This Mayan observatory at Chichen Itza in the Yucatan, Mexico, dates from around the year 1000. (credit: “wiredtourist.com”/Flickr)",0,,
+astro,Figure,4.14,116,18,"[72.0, 57.59999999999991, 540.0, 288.96]",True,ok,1170,578,"Figure 4.14 Phases of the Moon. The appearance of the Moon changes over the course of a complete monthly cycle. The pictures of the Moon on the blue circle show the perspective from space, with the Sun off to the right in a fixed position. The outer images show how the Moon appears to you in the sky from each point in the orbit. Imagine yourself standing on Earth, facing the Moon at each stage. In the position “New,” for example, you are facing the Moon from the right side of Earth in the middle of the day. (Note that the distance of the Moon from Earth is not to scale in this diagram: the Moon is roughly 30 Earth-diameters away from us.) (credit:",0,,
+astro,Figure,4.15,119,21,"[72.0, 57.60000000000002, 540.0, 548.16]",True,ok,1170,1225,"Figure 4.15 The Moon without and with Rotation. In this figure, we stuck a white arrow into a fixed point on the Moon to keep track of its sides. (a) If the Moon did not rotate as it orbited Earth, it would present all of its sides to our view; hence the white arrow would point directly toward Earth only in the bottom position on the diagram. (b) Actually, the Moon rotates in the same period that it revolves, so we always see the same side (the white arrow keeps pointing to Earth).",0,,
+astro,Figure,4.16,120,22,"[72.0, 346.75199999999995, 540.0, 500.832]",True,ok,1170,385,Figure 4.16 Pull of the Moon. The Moon’s differential attraction is shown on different parts of Earth. (Note that the differences have been exaggerated for educational purposes.),0,,
+astro,Figure,4.17,121,23,"[190.8, 90.89999999999998, 421.20000000000005, 217.14]",True,ok,576,314,Figure 4.17 Tidal Bulges in an “Ideal” Ocean. Differences in gravity cause tidal forces that push water in the direction of tidal bulges on Earth.,0,,
+astro,Figure,4.18,121,23,"[72.0, 403.36199999999997, 540.0, 568.482]",True,ok,1170,412,"Figure 4.18 High and Low Tides. This is a side-by-side comparison of the Bay of Fundy in Canada at high and low tides. (credit a, b: modification of work by Dylan Kereluk)",0,,
+astro,Figure,4.19,122,24,"[130.56, 131.39999999999998, 481.44, 312.36]",True,ok,876,451,"Figure 4.19 Tides Caused by Different Alignments of the Sun and Moon. (a) In spring tides, the Sun’s and Moon’s pulls reinforce each other. (b) In neap tides, the Sun and the Moon pull at right angles to each other and the resulting tides are lower than usual.",0,,
+astro,Figure,4.20,123,25,"[228.0, 63.89999999999998, 384.0, 256.86]",True,ok,390,482,Figure 4.20 George Darwin (1845–1912). George Darwin is best known for studying Earth’s spin in relation to angular momentum.,0,,
+astro,Figure,4.21,124,26,"[72.0, 117.89999999999998, 540.0, 491.82]",True,ok,1170,934,"Figure 4.21 Solar Eclipse. (a) The shadow cast by a spherical body (the Moon, for example) is shown. Notice the dark umbra and the lighter penumbra. Four points in the shadow are labeled with numbers. In (b) you see what the Sun and Moon would look like in the sky at the four labeled points. At position 1, you see a total eclipse. At positions 2 and 3, the eclipse is partial. At position 4, the Moon is farther away and thus cannot cover the Sun completely; a ring of light thus shows around the Sun, creating what is called an “annular” eclipse.",0,,
+astro,Figure,4.22,125,27,"[72.0, 265.5, 540.0, 474.3]",True,ok,1170,521,Figure 4.22 Geometry of a Total Solar Eclipse. Note that our diagram is not to scale. The Moon blocks the Sun during new moon phase as seen from some parts of Earth and casts a shadow on our planet.,0,,
+astro,Figure,4.23,126,28,"[72.0, 117.89999999999998, 540.0, 321.9]",True,ok,1170,509,Figure 4.23 The Sun’s Corona. The corona (thin outer atmosphere) of the Sun is visible during a total solar eclipse. (It looks more extensive in photographs than it would to the unaided eye.) (credit: modification of work by Lutfar Rahman Nirjhar),0,,
+astro,Figure,4.24,127,29,"[72.0, 57.59999999999991, 540.0, 266.4]",True,ok,1170,522,Figure 4.24 Geometry of a Lunar Eclipse. The Moon is shown moving through the different parts of Earth’s shadow during a total lunar eclipse. Note that the distance the Moon moves in its orbit during the eclipse has been exaggerated here for clarity.,0,,
+astro,Figure,4.25,129,31,"[90.0, 63.89999999999998, 522.0, 211.74]",True,ok,1080,369,"Figure 4.25 2017 Total Solar and Lunar Eclipse (a) The eclipsed Sun August 21, 2017, showing remarkable detail in the Sun’s outer atmosphere. This is a composite of short, medium, and long exposures, as no single exposure can capture the huge range of brightness the Sun exhibits. (b) A total eclipse of the Moon seen over California on January 31, 2018. The Moon moves slowly into the Earth’s shadow, looks red when the eclipse is total and red sunlight refracts through the Earth’s atmosphere, and then slowly moves out of the shadow. (credit a: modification of work by Rick Fienberg, American Astronomical Socity/TravelQuest",0,,
+astro,Figure,15.1,501,41,"[0, 0, 612, 246.51]",True,ok,1530,616,"Figure 15.1 Our Star. The Sun—our local star—is quite average in many ways. However, that does not stop it from being a fascinating object to study. From solar flares and coronal mass ejections, like the one seen coming from the Sun in the top right of this image, the Sun is a highly dynamic body at the center of our solar system. This image combines two separate satellite pictures of the Sun—the inner one from the Solar Dynamics Observatory and the outer one from the Solar and Heliospheric Observatory.",0,,
+astro,Figure,15.2,502,42,"[189.12, 272.952, 422.88, 534.072]",True,ok,584,652,"Figure 15.2 Earth and the Sun. Here, Earth is shown to scale with part of the Sun and a giant loop of hot gas erupting from its surface. The inset shows the entire Sun, smaller. (credit: modification of work by SOHO/EIT/ESA)",0,,
+astro,Table,15.1,502,42,"[72.51428571428572, 622.194, 539.64, 702.294]",True,ok,1167,199,Table 15.1,3,True,"Characteristic | How Found | Value
+Mean distance | Radar reflection from planets | 1 AU (149,597,892 km)
+Maximum distance from Earth |  | 1.521 × 10⁸ km"
+astro,Table,15.1,503,43,"[72.36, 57.59999999999991, 539.64, 513.9]",True,ok,1168,1140,Table 15.1,13,True,"Characteristic | How Found | Value
+Minimum distance from Earth |  | 1.471 × 10⁸ km
+Mass | Orbit of Earth | 333,400 Earth masses (1.99 × 10³⁰ kg)
+Mean angular diameter | Direct measure | 31´59´´.3
+Diameter of photosphere | Angular size and distance | 109.3 × Earth diameter (1.39 × 10⁶ km)
+Mean density | Mass/volume | 1.41 g/cm³ (1400 kg/m³)
+Gravitational acceleration at photosphere (surface gravity) | GM/R² | 27.9 × Earth surface gravity = 273 m/s²
+Solar constant | Instrument sensitive to radiation at all wavelengths | 1370 W/m²
+Luminosity | Solar constant × area of spherical surface 1 AU in radius | 3.8 × 10²⁶ W
+Spectral class | Spectrum | G2V
+Effective temperature | Derived from luminosity and radius of the Sun | 5800 K
+Rotation period at equator | Sunspots and Doppler shift in spectra taken at the edge of the Sun | 24 days 16 hours
+Inclination of equator to ecliptic | Motions of sunspots | 7°10´.5"
+astro,Figure,15.3,504,44,"[228.0, 514.302, 384.0, 630.462]",True,ok,390,290,"Figure 15.3 Cecilia Payne-Gaposchkin (1900–1979). Her 1925 doctoral thesis laid the foundations for understanding the composition of the Sun and the stars. Yet, being a woman, she was not given a formal appointment at Harvard, where she worked, until 1938 and was not appointed a professor until 1956. (credit: Smithsonian Institution)",0,,
+astro,Table,15.2,504,44,"[142.9605, 83.69999999999993, 469.03950000000003, 378.36]",True,ok,814,735,Table 15.2,11,True,"Element | Percentage by Number of Atoms | Percentage By Mass
+Hydrogen | 92.0 | 73.4
+Helium | 7.8 | 25.0
+Carbon | 0.02 | 0.20
+Nitrogen | 0.008 | 0.09
+Oxygen | 0.06 | 0.80
+Neon | 0.01 | 0.16
+Magnesium | 0.003 | 0.06
+Silicon | 0.004 | 0.09
+Sulfur | 0.002 | 0.05
+Iron | 0.003 | 0.14"
+astro,Figure,15.4,505,45,"[130.56, 305.09999999999997, 481.44, 568.14]",True,ok,876,657,"Figure 15.4 Parts of the Sun. This illustration shows the different parts of the Sun, from the hot core where the energy is generated through regions where energy is transported outward, first by radiation, then by convection, and then out through the solar atmosphere. The parts of the atmosphere are also labeled the photosphere, chromosphere, and corona. Some typical features in the atmosphere are shown, such as coronal holes and prominences. (credit: modification of work by NASA/Goddard)",0,,
+astro,Figure,15.5,506,46,"[72.0, 305.1, 540.0, 449.1]",True,ok,1170,359,"Figure 15.5 Solar Photosphere plus Sunspots. This photograph shows the photosphere—the visible surface of the Sun. Also shown is an enlarged image of a group of sunspots; the size of Earth is shown for comparison. Sunspots appear darker because they are cooler than their surroundings. The typical temperature at the center of a large sunspot is about 3800 K, whereas the photosphere has a temperature of about 5800 K. (credit: modification of work by NASA/SDO)",0,,
+astro,Figure,15.6,507,47,"[72.0, 312.3, 540.0, 510.06]",True,ok,1170,494,"Figure 15.6 Granulation Pattern. The surface markings of the convection cells create a granulation pattern on this dramatic image (left) taken from the Japanese Hinode spacecraft. You can see the same pattern when you heat up miso soup. The right image shows an irregular-shaped sunspot and granules on the Sun’s surface, seen with the Swedish Solar Telescope on August 22, 2003. (credit left: modification of work by Hinode JAXA/NASA/PPARC; credit right: ISP/SST/Oddbjorn Engvold, Jun Elin Wiik, Luc Rouppe van der Voort)",0,,
+astro,Figure,15.7,508,48,"[72.0, 191.70000000000005, 540.0, 380.82]",True,ok,1170,472,"Figure 15.7 The Sun’s Atmosphere. Composite image showing the three components of the solar atmosphere: the photosphere or surface of the Sun taken in ordinary light; the chromosphere, imaged in the light of the strong red spectral line of hydrogen (H- alpha); and the corona as seen with X-rays. (credit: modification of work by NASA)",0,,
+astro,Figure,15.8,509,49,"[190.08, 57.60000000000002, 421.92, 291.36]",True,ok,578,583,"Figure 15.8 Temperatures in the Solar Atmosphere. On this graph, temperature is shown increasing upward, and height above the photosphere is shown increasing to the right. Note the very rapid increase in temperature over a very short distance in the transition region between the chromosphere and the corona.",0,,
+astro,Figure,15.9,509,49,"[130.56, 389.964, 481.44, 623.7239999999999]",True,ok,876,584,"Figure 15.9 Portion of the Transition Region. This image shows a giant ribbon of relatively cool gas threading through the lower portion of the hot corona. This ribbon (the technical term is filament) is made up of many individual threads. Time-lapse movies of this filament showed that it gradually heated as it moved through the corona. Scientists study events like this in order to try to understand what heats the chromosphere and corona to high temperatures. The “whiskers” at the edge of the Sun are spicules, jets of gas that shoot material up from the Sun’s surface and disappear after only a few minutes. This single image gives a hint of just",0,,
+astro,Figure,15.10,510,50,"[130.56, 285.3, 481.44, 471.54]",True,ok,876,464,"Figure 15.10 Coronagraph. This image of the Sun was taken March 2, 2016. The larger dark circle in the center is the disk the blocks the Sun’s glare, allowing us to see the corona. The smaller inner circle is where the Sun would be if it were visible in this image.",0,,
+astro,Figure,15.11,511,51,"[189.12, 339.3, 422.88, 555.78]",True,ok,584,540,Figure 15.11 Coronal Hole. The dark area visible near the Sun’s south pole on this Solar Dynamics Observatory spacecraft image is a coronal hole. (credit: modification of work by NASA/SDO),0,,
+astro,Figure,15.12,512,52,"[130.56, 57.59999999999991, 481.44, 320.64]",True,ok,876,657,"Figure 15.12 Aurora. This dramatic NASA image was taken in Delta Junction, Alaska, on April 10, 2015 by Sebastian Saarloos. (credit: ""Purple and Green Aurora in Alaska"" by Sebastian Saarloos/NASA, Public Domain)",0,,
+astro,Figure,15.13,513,53,"[72.0, 90.89999999999998, 540.0, 289.62]",True,ok,1170,496,"Figure 15.13 Sunspots. a) Image of sunspots, cooler and thus darker regions on the Sun, taken in July 2012. You can see the dark, central region of each sunspot (called the umbra) surrounded by a less dark region (the penumbra). The largest spot shown here is about 11 Earths wide. b) The new Daniel Inouye Solar Telescope took the most detailed image of a sunspot ever recorded in January 2020. A map of the United States is shown to scale. Although sunspots appear dark when seen next to the hotter gases of the photosphere, an average sunspot, cut out of the solar surface and left standing in the night sky, would be about as bright as the full",0,,
+astro,Figure,15.14,514,54,"[72.0, 57.60000000000002, 540.0, 313.92]",True,ok,1170,639,"Figure 15.14 Sunspots Rotate Across Sun’s Surface. This sequence of photographs of the Sun’s surface tracks the movement of sunspots across the visible hemisphere of the Sun. On March 30, 2001, this group of sunspots extended across an area about 13 times the diameter of Earth. This region produced many flares and coronal mass ejections. (credit: modification of work by SOHO/ NASA/ESA)",0,,
+astro,Figure,15.15,515,55,"[72.0, 339.29999999999995, 540.0, 596.1]",True,ok,1170,641,Figure 15.15 Zeeman Effect. These photographs show how magnetic fields in sunspots are measured by means of the Zeeman effect. (left) The vertical black line indicates the position of the spectrograph slit through which light is passed to obtain the spectrum in (right). (credit: modification of work by NSO/AURA/NSF),0,,
+astro,Figure,15.16,516,56,"[72.0, 77.39999999999998, 540.0, 257.88]",True,ok,1170,450,"Figure 15.16 Magnetogram and Solar Cycle. In the image on the left, called a magnetogram, we see the magnetic polarity of sunspots. The black areas are where the magnetism is pointing toward the Sun’s core, whereas the white regions are where it is pointing away from the core, toward us. This dramatic sequence on the right shows the activity cycle of the Sun. The 10 maps of the magnetic field on the surface of the Sun span a period of 7.5 years. The two magnetic polarities (N and S) of the magnetic field are shown against a blue disk as dark blue to black (N) and as light blue to white (S). The earliest image, taken on January 8, 1992, is at",0,,
+astro,Figure,15.17,517,57,"[72.0, 57.59999999999991, 540.0, 250.55999999999995]",True,ok,1170,482,"Figure 15.17 Magnetic Field Lines Wind Up. Because the Sun spins faster at the equator than near the poles, the magnetic fields in the Sun tend to wind up as shown, and after a while make loops. This is an idealized diagram; the real situation is much more complex.",0,,
+astro,Figure,15.18,518,58,"[72.0, 178.20000000000005, 540.0, 411.96]",True,ok,1170,583,Figure 15.18 Plages on the Sun. This image of the Sun was taken with a filter that transmits only the light of the spectral line produced by singly ionized calcium. The bright cloud-like regions are the plages. (credit: modification of work by NASA),0,,
+astro,Figure,15.19,519,59,"[72.0, 57.60000000000002, 540.0, 291.36]",True,ok,1170,583,"Figure 15.19 Prominences. (a) This image of an eruptive prominence was taken in the light of singly ionized helium in the extreme ultraviolet part of the spectrum. The prominence is a particularly large one. An image of Earth is shown at the same scale for comparison. (b) A prominence is a huge cloud of relatively cool (about 60,000 K in this case), fairly dense gas suspended in the much hotter corona. These pictures, taken in ultraviolet, are color coded so that white corresponds to the hottest temperatures and dark red to cooler ones. The four images were taken, moving clockwise from the upper left, on May 15, 2001; March 28, 2000; January 18,",0,,
+astro,Figure,15.20,519,59,"[189.12, 452.01, 422.88, 671.37]",True,ok,584,547,"Figure 15.20 Solar Flare. The bright white area seen on the right side of the Sun in this image from the Solar Dynamics Observatory spacecraft is a solar flare that was observed on June 25, 2015. (credit: NASA/SDO)",0,,
+astro,Figure,15.21,520,60,"[72.0, 198.0, 540.0, 325.68]",True,ok,1170,319,"Figure 15.21 Flare and Coronal Mass Ejection. This sequence of four images shows the evolution over time of a giant eruption on the Sun. (a) The event began at the location of a sunspot group, and (b) a flare is seen in far-ultraviolet light. (c) Fourteen hours later, a CME is seen blasting out into space. (d) Three hours later, this CME has expanded to form a giant cloud of particles escaping from the Sun and is beginning the journey out into the solar system. The white circle in (c) and (d) shows the diameter of the solar photosphere. The larger dark area shows where light from the Sun has been blocked out by a specially designed instrument to make",0,,
+astro,Figure,15.22,521,61,"[72.0, 57.59999999999991, 540.0, 320.64]",True,ok,1170,657,"Figure 15.22 Solar Cycle. This dramatic sequence of images taken from the SOHO satellite over a period of 11 years shows how active regions change during the solar cycle. The images were taken in the ultraviolet region of the spectrum and show that active regions on the Sun increase and decrease during the cycle. Sunspots are located in the cooler photosphere, beneath the hot gases shown in this image, and vary in phase with the emission from these hot gases—more sunspots and more emission from hot gases occur together. (credit: modification of work by ESA/NASA/SOHO)",0,,
+astro,Figure,15.23,521,61,"[72.0, 438.408, 540.0, 555.528]",True,ok,1170,291,"Figure 15.23 Solar Active Region Observed at Different Heights in the Sun’s Atmosphere. These four images of a solar flare on October 22, 2012, show from the left: light from the Sun at a wavelength of 171 angstroms, which shows the structure of loops of solar material in the corona; ultraviolet at 304 angstroms, which shows light from the region of the Sun’s atmosphere where flares originate; light at 335 angstroms, which highlights radiation from active regions in the corona; a magnetogram, which shows magnetically active regions on the Sun. Note how these different types of activity all occur above a sunspot region with a strong",0,,
+astro,Figure,15.24,523,63,"[130.56, 191.70000000000005, 481.44, 424.5]",True,ok,876,581,"Figure 15.24 International Space Station. The International Space Station is seen above Earth, as photographed in 2010 by the departing crew of the Space Shuttle Atlantis. (credit: NASA)",0,,
+astro,Figure,15.25,524,64,"[72.0, 500.4, 540.0, 705.36]",True,ok,1170,512,"Figure 15.25 NOAA Space Weather Prediction Operations Center. Bill Murtagh, a space weather forecaster, leads a workshop on preparedness for events like geomagnetic storms. (credit: modification of work by FEMA/Jerry DeFelice)",0,,
+astro,Figure,15.26,526,66,"[72.96, 131.4000000000001, 539.04, 240.84000000000003]",True,ok,1164,273,"Figure 15.26 Numbers of Sunspots over Time. This diagram shows how the number of sunspots has changed with time since counts of the numbers of spots began to be recorded on a consistent scale. Note the low number of spots during the early years of the nineteenth century, the Little Maunder Minimum. (credit: modification of work by NASA/ARC)",0,,

@@ -8,6 +8,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlsplit
 
 from assistant import models
+from assistant.chats import CHAT_ID_RE, ChatStore
 from assistant.config import ENV_FILE, PDF_DIR, ROOT
 from assistant.index import DATA, Index, ingest_documents, load
 from assistant.pipeline import Assistant
@@ -18,6 +19,7 @@ MIME = {
     ".css": "text/css; charset=utf-8",
     ".svg": "image/svg+xml",
     ".pdf": "application/pdf",
+    ".png": "image/png",
 }
 
 
@@ -46,14 +48,14 @@ def check_setup():
         print("Active index: unavailable - run app.py ingest")
 
 
-def handler(assistant):
+def handler(assistant, store=None):
     index = assistant.index
+    chats = store if store is not None else ChatStore()
     files = {"/pdf/" + s["book"]: index.folder / (s["book"] + ".pdf")
              for s in index.data["sources"]}
     files.update({"/": ROOT / "web/index.html", "/app.js": ROOT / "web/app.js",
                   "/style.css": ROOT / "web/style.css", "/sky.svg": ROOT / "web/sky.svg"})
-    lock = threading.Lock()  # Serialize PDFium, session history, and JSONL writes.
-    sessions = {}  # session_id -> list of recent turn summaries (capped at 6)
+    lock = threading.Lock()  # Serialize PDFium, chat storage, and JSONL writes.
 
     class Handler(BaseHTTPRequestHandler):
         def send(self, status, obj, mime="application/json; charset=utf-8"):
@@ -79,17 +81,45 @@ def handler(assistant):
                 return self.send(403, {})
             path = urlsplit(self.path).path
             if path == "/status":
-                return self.send(200, dict(cloud=assistant.cloud, mode=index.mode,
-                                           strategy=index.strategy, sources=index.data["sources"],
+                return self.send(200, dict(cloud=assistant.cloud,
+                                           mode=index.mode, strategy=index.strategy,
+                                           sources=index.data["sources"],
                                            figures=sum(a["kind"] == "Figure" for _, a in index.assets)))
+            if path == "/chats":
+                with lock:
+                    return self.send(200, {"chats": chats.list_chats()})
+            if path.startswith("/chats/"):
+                cid = path.removeprefix("/chats/")
+                with lock:
+                    chat = chats.get_chat(cid)
+                if not chat:
+                    return self.send(404, {"error": "Chat not found."})
+                return self.send(200, chat)
+            if path.startswith("/chat-image/"):
+                name = path.removeprefix("/chat-image/")
+                img_path = chats.image_path(name)
+                if not img_path:
+                    return self.send(404, {})
+                return self.send(200, img_path.read_bytes(), "image/png")
             if path not in files:
                 return self.send(404, {})
             file = files[path]
             mime = MIME.get(file.suffix.lower()) or mimetypes.guess_type(file)[0] or "application/octet-stream"
             return self.send(200, file.read_bytes(), mime)
 
+        def do_DELETE(self):
+            if not self.allowed():
+                return self.send(403, {})
+            path = urlsplit(self.path).path
+            if not path.startswith("/chats/"):
+                return self.send(404, {})
+            cid = path.removeprefix("/chats/")
+            with lock:
+                deleted = chats.delete_chat(cid)
+            return self.send(200 if deleted else 404, {"ok": deleted})
+
         def do_POST(self):
-            if not self.allowed() or self.path not in ("/ask", "/reset") or self.headers.get_content_type() != "application/json":
+            if not self.allowed() or self.path not in ("/ask", "/chats") or self.headers.get_content_type() != "application/json":
                 return self.send(403, {})
             try:
                 length = int(self.headers.get("Content-Length", "0"))
@@ -100,35 +130,26 @@ def handler(assistant):
                 body = json.loads(self.rfile.read(length))
                 if not isinstance(body, dict):
                     raise ValueError
-                sid = body.get("session_id")
-                if sid is not None and (not isinstance(sid, str) or not 1 <= len(sid) <= 64):
-                    raise ValueError
-                if self.path == "/reset":
+                if self.path == "/chats":
                     with lock:
-                        if sid:
-                            sessions.pop(sid, None)
-                    return self.send(200, {"ok": True})
+                        chat = chats.create_chat()
+                    return self.send(200, chat)
+                cid = body.get("chat_id") or body.get("session_id")
+                if cid is not None and (not isinstance(cid, str) or not CHAT_ID_RE.fullmatch(cid)):
+                    raise ValueError
                 if not isinstance(body.get("question"), str):
                     raise ValueError
                 if any(body.get(k, "auto") not in ("auto", "fr", "en", "ar") for k in ("language", "reply")):
                     raise ValueError
                 with lock:
-                    history = sessions.get(sid, []) if sid else []
+                    history = chats.history_for(cid) if cid else []
                     answer = assistant.answer(body["question"], body.get("language", "auto"),
                                               body.get("reply", "auto"), body.get("style", "auto"),
                                               history=history)
-                    if sid:
-                        gen_title = next((im["label"] for im in answer.get("images", [])
-                                          if im.get("kind") == "generated"), "")
-                        entry = {
-                            "question": answer["question"],
-                            "answer": answer["answer"],
-                            "language": answer["language"],
-                            "generated_title": gen_title,
-                        }
-                        sessions[sid] = (history + [entry])[-6:]
-                        if len(sessions) > 64:
-                            sessions.pop(next(iter(sessions)))
+                    if cid or body.get("save_chat", True):
+                        saved_id, saved_title = chats.append_turn(cid, answer)
+                        answer["chat_id"] = saved_id
+                        answer["chat_title"] = saved_title
                 self.send(200, answer)
             except (ValueError, TypeError):
                 self.send(400, {"error": "Check the question and selected options."})

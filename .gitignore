@@ -2,6 +2,8 @@
 __pycache__/
 *.pyc
 #.data/
+.data/chats.json
+.data/chat_images/
 tmp/
 results/
 .env

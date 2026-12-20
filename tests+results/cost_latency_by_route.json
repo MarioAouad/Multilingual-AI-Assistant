@@ -1,0 +1,50 @@
+[
+  {
+    "route": "Input Guardrail Refusal (gpt-4.1-nano)",
+    "samples": 16,
+    "avg_seconds": 1.06,
+    "median_seconds": 1.04,
+    "avg_calls": 1,
+    "avg_cost_usd": 3e-05
+  },
+  {
+    "route": "Direct Supervisor Chat (chat)",
+    "samples": 5,
+    "avg_seconds": 3.18,
+    "median_seconds": 3.29,
+    "avg_calls": 3,
+    "avg_cost_usd": 0.00071
+  },
+  {
+    "route": "Textbook RAG (EN/FR/AR)",
+    "samples": 21,
+    "avg_seconds": 6.59,
+    "median_seconds": 6.26,
+    "avg_calls": 5.0,
+    "avg_cost_usd": 0.00168
+  },
+  {
+    "route": "Textbook RAG Abstention (missing)",
+    "samples": 3,
+    "avg_seconds": 5.15,
+    "median_seconds": 5.27,
+    "avg_calls": 4.7,
+    "avg_cost_usd": 0.00126
+  },
+  {
+    "route": "RAG + Local Verified Diagram",
+    "samples": 3,
+    "avg_seconds": 9.92,
+    "median_seconds": 8.98,
+    "avg_calls": 5.3,
+    "avg_cost_usd": 0.00266
+  },
+  {
+    "route": "AI Verified Image (Seedream 4.5)",
+    "samples": 6,
+    "avg_seconds": 38.83,
+    "median_seconds": 33.82,
+    "avg_calls": 6,
+    "avg_cost_usd": 0.04879
+  }
+]

@@ -164,9 +164,10 @@ def verify_image(candidate, brief, evidence, *, diagnostics=None):
         "Inspect the actual candidate image independently against the request, brief, and (when grounded) sources. "
         "Read all English labels directly. Reject if the image depicts a different subject than requested, has wrong "
         "arrow direction, shadow placement, unsupported additions, typos, split-screen/collage mashups, or incoherent "
-        "lighting. For free-form scenes (grounded=false), accept valid variations the user did not exclude, but still "
-        "reject physically inaccurate depictions of real natural phenomena or composite split frames, and set evidence "
-        "true only when the scene faithfully and plausibly matches the request and brief. "
+        "lighting. For free-form scenes (grounded=false), accept valid variations the user did not exclude (do not "
+        "fail a scene over unrequested extra details in brief), but strictly reject wrong subjects, physically "
+        "inaccurate depictions of real natural phenomena, or composite split frames, and set evidence true only "
+        "when the scene faithfully and plausibly matches request. "
         "Assess each check independently. The objects, layout, labels, directions, evidence and uncertain fields "
         "must each be a literal JSON boolean, never a list, description or string. For each failed check provide a "
         "specific actionable repair in issues. Use an empty issues array only when all checks pass. For any "
@@ -223,8 +224,9 @@ def build_brief(style, image_task, draft, evidence, call):
             "single unified camera perspective—never split-screen, symbolic mashups, or composite panels). "
             "If image_task is a scientific/textbook diagram supported by the cited sources, set grounded true and "
             "use only cited facts with concise labels. If image_task is a free-form picture or scenic view, set "
-            "grounded false, labels to [], and describe what a real observer would actually see in title and "
-            "relationships (using any relevant physical facts from sources to keep natural phenomena realistic).",
+            "grounded false, labels to [], and keep title and relationships faithful to image_task's exact "
+            "generality—never narrow a general subject into one rigid subtype or over-constrain minor lighting "
+            "details the user did not specify—while describing a coherent, realistic single-view scene.",
             dict(image_task=image_task, answer=draft, sources=evidence, style=style),
             response_schema=AI_BRIEF_SCHEMA,
         )
@@ -286,41 +288,3 @@ def repair_brief(brief, is_eclipse, issues, evidence, call):
         updated["labels"] = labels
         return updated
     return None  # Re-rendering identical deterministic geometry would not repair it.
-
-
-def run_image_attempt(brief, evidence, call):
-    candidate = call("generation", generate_image, brief)
-    diagnostics = {}
-    status, issues = call("verification", verify_image, candidate, brief, evidence, diagnostics=diagnostics)
-    return candidate, status, issues, diagnostics
-
-
-def illustrate(style, query, draft, evidence, log, call):
-    try:
-        log["generation"] = "brief"
-        brief, is_eclipse = build_brief(style, query, draft, evidence, call)
-        log["brief"] = brief
-        log["checks"] = []
-        for attempt in range(2):
-            log["generation"] = "running"
-            candidate = call("generation", generate_image, brief)
-            log["generation"] = "created"
-            log["verification"] = "unverified"
-            diagnostics = {}
-            status, issues = call("verification", verify_image, candidate, brief, evidence, diagnostics=diagnostics)
-            log["checks"].append(dict(id=candidate.asset_id, verdict=status, issues=issues, **diagnostics))
-            if status == "pass":
-                log.update(verification="pass", generated_id=candidate.asset_id)
-                return candidate
-            if status != "retry" or attempt:
-                break
-            repaired = repair_brief(brief, is_eclipse, issues, evidence, call)
-            if repaired is None:
-                break
-            brief = repaired
-            log["brief"] = brief
-    except (RuntimeError, ValueError, TypeError, KeyError, OSError, IndexError) as exc:
-        if log["generation"] != "created":
-            log["generation"] = "failed"
-        log["image_error"] = str(exc)
-    return None

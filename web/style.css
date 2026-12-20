@@ -1,6 +1,21 @@
 *{box-sizing:border-box}
 body{margin:0;color:#183650;background:#f6f8fa;font:16px/1.5 "Segoe UI",Arial,sans-serif}
 .wrap{width:min(940px,91%);margin:auto}
+.layout{display:grid;grid-template-columns:260px minmax(0,1fr);gap:24px;width:min(1220px,95%);margin:0 auto;align-items:start}
+.layout .wrap{width:100%;margin:0}
+.sidebar{position:sticky;top:20px;margin-top:24px;background:#fff;border:1px solid #cfdee7;border-radius:18px;padding:16px;box-shadow:0 8px 26px #29536a0a;max-height:calc(100vh - 110px);display:flex;flex-direction:column}
+.sidebar-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:12px}
+.sidebar-head h2{margin:0;font-size:16px}
+#chat-list{display:flex;flex-direction:column;gap:6px;overflow-y:auto;padding-right:2px}
+.chat-empty{margin:8px 2px;font-size:13px;color:#6c8396}
+.chat-item{display:flex;align-items:center;gap:4px;border:1px solid transparent;border-radius:11px;padding:2px 4px;transition:background .15s}
+.chat-item:hover{background:#f2f7fa}
+.chat-item.active{background:#e6f3f1;border-color:#b7dcd6}
+.chat-open{flex:1;min-width:0;display:flex;align-items:center;justify-content:space-between;gap:8px;background:transparent;padding:7px 8px;text-align:left;font-size:13px;color:#183650}
+.chat-title{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.chat-count{flex-shrink:0;font-size:11px;color:#526979;background:#fff;border-radius:999px;padding:1px 7px}
+.chat-del{background:transparent;color:#7890a3;font-size:16px;line-height:1;padding:4px 7px;border-radius:7px}
+.chat-del:hover{background:#fdecea;color:#a8382b}
 header{background:#fff;border-bottom:1px solid #dfe8eb}
 header .wrap,.brand,.tools,.intro,summary,.book{display:flex;align-items:center}
 header .wrap{height:78px;gap:18px}
@@ -23,8 +38,8 @@ label{color:#526979;font-size:13px}
 select{background:#f2f6f9;border:none;color:#183650;border-radius:8px;margin-left:7px;padding:7px}
 button{cursor:pointer;border:none}
 button:disabled,select:disabled{opacity:.6;cursor:default}
-#ask{border-radius:12px;background:#163953;color:white;font-weight:600;padding:9px 21px}
-#newchat{margin-left:auto;border-radius:10px;background:#edf3f7;color:#2c526b;font-size:13px;font-weight:600;padding:8px 14px}
+#ask{margin-left:auto;border-radius:12px;background:#163953;color:white;font-weight:600;padding:9px 21px}
+#newchat{border-radius:10px;background:#edf3f7;color:#183650;font-size:12px;font-weight:600;padding:6px 11px}
 #newchat:hover{background:#dfeaf1}
 #ask span{margin-left:10px;font-size:19px}
 #ask:hover{background:#2c6483}
@@ -56,5 +71,6 @@ summary:before{content:"+"}details[open] summary:before{content:"−"}
 summary a{margin-left:auto}a{color:#136894}
 .quote{background:#f2f7fa;border-left:3px solid #277081;color:#183650;padding:8px 12px;border-radius:6px;margin:8px 0}
 .warn{background:#fff5e3;color:#86532a;padding:9px 12px;border-radius:7px}
+@media(max-width:960px){.layout{grid-template-columns:1fr;gap:8px}.sidebar{position:static;max-height:220px;margin-top:16px}}
 @media(max-width:790px){.sub{display:none}.tools{gap:9px}label{display:flex;flex-direction:column}select{margin:3px 0 0}h1{font-size:46px}.intro img{width:36%}#questions,#books{grid-template-columns:1fr}}
 @media(max-width:560px){.intro img{display:none}.intro{min-height:0;margin-top:25px}.intro p{font-size:16px}form,.answer{padding:16px}#ask{width:100%}label,select{font-size:12px}select{padding:7px 2px}#status{font-size:11px}#questions{gap:9px}.example{padding:12px 15px}header .wrap{height:64px}.tools{justify-content:space-between}h1{font-size:43px}}

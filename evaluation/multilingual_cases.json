@@ -1,0 +1,83 @@
+[
+  {
+    "id": "m01",
+    "topic": "Sun effective temperature (Table 15.1)",
+    "expected_coverage": "supported",
+    "expected_numbers": ["5800"],
+    "gold_pages": [503],
+    "en": "What is the Sun's effective temperature according to Table 15.1?",
+    "fr": "Quelle est la température effective du Soleil selon le tableau 15.1 ?",
+    "ar": "ما هي درجة الحرارة الفعالة للشمس وفقًا للجدول 15.1؟"
+  },
+  {
+    "id": "m02",
+    "topic": "Moon shadow speed (solar eclipse)",
+    "expected_coverage": "supported",
+    "expected_numbers": ["1500"],
+    "gold_pages": [125],
+    "en": "How fast does the Moon's shadow move across Earth during a solar eclipse?",
+    "fr": "À quelle vitesse l'ombre de la Lune se déplace-t-elle sur la Terre pendant une éclipse solaire ?",
+    "ar": "ما هي سرعة حركة ظل القمر عبر الأرض أثناء كسوف الشمس؟"
+  },
+  {
+    "id": "m03",
+    "topic": "Helium mass fraction (Table 15.2)",
+    "expected_coverage": "supported",
+    "expected_numbers": ["25"],
+    "gold_pages": [504],
+    "en": "What percentage of the Sun's mass is helium according to Table 15.2?",
+    "fr": "Quel pourcentage de la masse du Soleil est constitué d'hélium selon le tableau 15.2 ?",
+    "ar": "ما هي النسبة المئوية للهيليوم من كتلة الشمس وفقًا للجدول 15.2؟"
+  },
+  {
+    "id": "m04",
+    "topic": "Stars rising earlier per day",
+    "expected_coverage": "supported",
+    "expected_numbers": ["4"],
+    "gold_pages": [110],
+    "en": "How many minutes earlier do stars rise each day on solar clocks?",
+    "fr": "De combien de minutes plus tôt les étoiles se lèvent-elles chaque jour sur les horloges solaires ?",
+    "ar": "بكم دقيقة تشرق النجوم أبكر كل يوم حسب الساعات الشمسية؟"
+  },
+  {
+    "id": "m05",
+    "topic": "Cloud genera count",
+    "expected_coverage": "supported",
+    "expected_numbers": [],
+    "expected_any": ["10", "ten", "dix", "عشرة", "عشر"],
+    "gold_pages": [168],
+    "en": "How many cloud genera are there?",
+    "fr": "Combien existe-t-il de genres de nuages ?",
+    "ar": "كم عدد أجناس السحب الموجودة؟"
+  },
+  {
+    "id": "m06",
+    "topic": "Advection fog formation",
+    "expected_coverage": "supported",
+    "expected_numbers": [],
+    "gold_pages": [173],
+    "en": "What causes advection fog?",
+    "fr": "Comment se forme le brouillard d'advection ?",
+    "ar": "كيف يتكون ضباب التأفق (advection fog)؟"
+  },
+  {
+    "id": "m07",
+    "topic": "Solar eclipse definition",
+    "expected_coverage": "supported",
+    "expected_numbers": [],
+    "gold_pages": [124, 125, 131],
+    "en": "When does a total solar eclipse occur?",
+    "fr": "Quand une éclipse solaire totale se produit-elle ?",
+    "ar": "متى يحدث كسوف الشمس الكلي؟"
+  },
+  {
+    "id": "m08",
+    "topic": "Out-of-corpus abstention",
+    "expected_coverage": "missing",
+    "expected_numbers": [],
+    "gold_pages": [],
+    "en": "What is the capital of Iceland?",
+    "fr": "Quelle est la capitale de l'Islande ?",
+    "ar": "ما هي عاصمة آيسلندا؟"
+  }
+]

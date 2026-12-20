@@ -1,0 +1,64 @@
+[
+  {
+    "id": "mem01",
+    "category": "personal_recall_en",
+    "description": "Recall user name and favorite planet within the same chat (no RAG).",
+    "turns": [
+      {"question": "Hi, my name is Mario and my favorite planet is Saturn.", "expected_route": "chat"},
+      {"question": "What is my name and what planet did I say I like?", "expected_route": "chat",
+       "must_contain_all": ["mario", "saturn"]}
+    ]
+  },
+  {
+    "id": "mem02",
+    "category": "cross_chat_isolation",
+    "description": "Fresh separate chat must NOT leak facts from another chat.",
+    "isolated_after": "mem01",
+    "turns": [
+      {"question": "What is my name?", "expected_route": "chat", "must_not_contain": ["mario", "saturn"]}
+    ]
+  },
+  {
+    "id": "mem03",
+    "category": "personal_recall_fr",
+    "description": "French personal memory recall within the same chat.",
+    "turns": [
+      {"question": "Bonjour, je m'appelle Lina et j'étudie la météorologie.", "expected_route": "chat"},
+      {"question": "Quel est mon prénom ?", "expected_route": "chat", "must_contain_all": ["lina"]}
+    ]
+  },
+  {
+    "id": "mem04",
+    "category": "rag_pronoun_followup",
+    "description": "Follow-up question resolves pronoun using prior RAG turn and retrieves exact speed.",
+    "turns": [
+      {"question": "When does a total solar eclipse occur?", "expected_route": "text"},
+      {"question": "How fast does its shadow move across Earth?", "expected_route": "text",
+       "must_contain_all": ["1500"]}
+    ]
+  },
+  {
+    "id": "mem05",
+    "category": "no_redraw_bleed",
+    "description": "Factual follow-up after a drawing turn must stay RAG-only and not re-run image_gen.",
+    "seed_history": [
+      {"question": "Draw a picture of the moon over a wooden house.",
+       "answer": "Here is the generated illustration: Moon over a wooden house.",
+       "language": "en", "generated_title": "Moon over a wooden house"}
+    ],
+    "turns": [
+      {"question": "What causes advection fog?", "expected_route": "text", "must_not_have_generated_image": true}
+    ]
+  },
+  {
+    "id": "mem06",
+    "category": "per_query_cap_reset",
+    "description": "Multi-turn chat exceeds max_plan_steps=2 cumulatively, proving caps reset per query.",
+    "max_plan_steps": 2,
+    "turns": [
+      {"question": "What is directly above the photosphere?", "expected_route": "text", "must_contain_all": ["chromosphere"]},
+      {"question": "What is sky cover measured in?", "expected_route": "text", "must_contain_all": ["oktas"]},
+      {"question": "How does upslope fog form?", "expected_route": "text", "must_contain_all": ["adiabatic"]}
+    ]
+  }
+]

@@ -1,0 +1,1 @@
+{"cases": "b69256d75ef4eabe498361f09a4103f3ef0962fa69d434e5b16a86aca3f176df", "selection": {"strategy": "semantic", "mode": "hybrid", "variant": "A"}, "chat_model": "google/gemini-3.1-flash-lite", "guardrail_model": "openai/gpt-4.1-nano"}
